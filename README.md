@@ -8,7 +8,7 @@
 > 优先使用 Root 原生守护进程；无可用 Root 时支持切换到 Shizuku 后端。
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL%203.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.1.0-informational)
+![Version](https://img.shields.io/badge/version-0.1.1-informational)
 ![Android](https://img.shields.io/badge/Android-13%2B-green)
 ![ABI](https://img.shields.io/badge/ABI-arm64--v8a-lightgrey)
 

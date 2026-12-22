@@ -1,8 +1,11 @@
 package io.github.hcen229.hyperosfcmfix.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,13 +24,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.hcen229.hyperosfcmfix.BuildConfig
 import io.github.hcen229.hyperosfcmfix.core.AppController
 import io.github.hcen229.hyperosfcmfix.core.BackendMode
+import io.github.hcen229.hyperosfcmfix.core.Changelog
+import io.github.hcen229.hyperosfcmfix.core.FeedbackBuilder
 import io.github.hcen229.hyperosfcmfix.core.SystemNotifier
 import io.github.hcen229.hyperosfcmfix.core.UiState
 import io.github.hcen229.hyperosfcmfix.core.UpdateChannel
+import io.github.hcen229.hyperosfcmfix.core.UpdateChecker
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Button
@@ -36,7 +48,9 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -60,7 +74,16 @@ fun SettingsScreen(
     val locked = state.busy || state.connecting
 
     var showDisableDialog by remember { mutableStateOf(false) }
-    var showAboutDialog by remember { mutableStateOf(false) }
+    var showChangelogSheet by remember { mutableStateOf(false) }
+    var showFeedbackSheet by remember { mutableStateOf(false) }
+
+    fun openUrl(url: String) {
+        controller.markExternalNavigation()
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+        }
+    }
 
     val shizukuStatusText = when {
         !state.shizukuInstalled -> "未安装"
@@ -264,99 +287,6 @@ fun SettingsScreen(
                 }
             }
 
-            item(key = "title_update") {
-                Spacer(Modifier.height(12.dp))
-                SmallTitle("更新")
-            }
-            item(key = "card_update") {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = HfcCardHorizontalPadding),
-                ) {
-                    GlassDropdownPreference(
-                        title = "更新通道",
-                        summary = "通过 GitHub Releases 检查新版本，不上传设备标识",
-                        items = UpdateChannelLabels,
-                        selectedIndex = state.updateChannel.ordinal,
-                        backdrop = contentBackdrop,
-                        onSelectedIndexChange = { index ->
-                            controller.setUpdateChannel(UpdateChannel.entries[index])
-                        },
-                    )
-                    BasicComponent(
-                        title = "当前版本",
-                        endActions = {
-                            Text(
-                                text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                            )
-                        },
-                    )
-                    val info = state.updateInfo
-                    BasicComponent(
-                        title = if (state.updateChecking) "正在检查更新…" else "检查更新",
-                        summary = info?.let {
-                            buildString {
-                                append(it.message)
-                                it.release?.takeIf { _ -> it.newer }?.let { release ->
-                                    if (release.publishedAt.isNotBlank()) {
-                                        append(" · ").append(release.publishedAt.take(10))
-                                    }
-                                }
-                            }
-                        },
-                        titleColor = BasicComponentDefaults.titleColor(
-                            color = MiuixTheme.colorScheme.primary,
-                        ),
-                        enabled = !state.updateChecking && state.updateChannel != UpdateChannel.OFF,
-                        onClick = { controller.checkForUpdates(silent = false) },
-                    )
-                }
-            }
-
-            val release = state.updateInfo?.release
-            if (release != null && state.updateInfo.newer) {
-                item(key = "update_actions") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = HfcCardHorizontalPadding, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Button(
-                            onClick = {
-                                val target = release.apkAsset?.downloadUrl?.takeIf { it.isNotBlank() } ?: release.htmlUrl
-                                try {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
-                                } catch (_: Exception) {
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColorsPrimary(),
-                        ) {
-                            Text(
-                                text = if (release.apkAsset != null) "下载 APK" else "打开下载页",
-                                style = MiuixTheme.textStyles.button,
-                                color = MiuixTheme.colorScheme.onPrimary,
-                            )
-                        }
-                        Button(
-                            onClick = {
-                                try {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl)))
-                                } catch (_: Exception) {
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text("查看 Release", style = MiuixTheme.textStyles.button)
-                        }
-                    }
-                }
-            }
-
             item(key = "title_other") {
                 Spacer(Modifier.height(12.dp))
                 SmallTitle("其他")
@@ -382,10 +312,74 @@ fun SettingsScreen(
                         enabled = !locked && config?.enabled == true,
                         onClick = { showDisableDialog = true },
                     )
+                }
+            }
+
+            item(key = "title_about") {
+                Spacer(Modifier.height(12.dp))
+                SmallTitle("关于")
+            }
+            item(key = "card_about") {
+                val info = state.updateInfo
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = HfcCardHorizontalPadding),
+                ) {
+                    BasicComponent(
+                        title = "版本",
+                        summary = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                        onClick = { showChangelogSheet = true },
+                    )
+                    GlassDropdownPreference(
+                        title = "更新通道",
+                        items = UpdateChannelLabels,
+                        selectedIndex = state.updateChannel.ordinal,
+                        backdrop = contentBackdrop,
+                        onSelectedIndexChange = { index ->
+                            controller.setUpdateChannel(UpdateChannel.entries[index])
+                        },
+                    )
+                    SwitchPreference(
+                        checked = state.silentUpdateCheck,
+                        onCheckedChange = controller::setSilentUpdateCheck,
+                        title = "静默检查更新",
+                        summary = "启动时自动检查更新，有新版本时弹出提醒",
+                        enabled = state.updateChannel != UpdateChannel.OFF,
+                    )
                     ArrowPreference(
-                        title = "关于",
-                        summary = "HCen229/Hyper-FCM",
-                        onClick = { showAboutDialog = true },
+                        title = if (state.updateChecking) "正在检查更新…" else "检查更新",
+                        summary = when {
+                            state.updateChannel == UpdateChannel.OFF -> "更新通道已关闭"
+                            info?.newer == true -> info.message
+                            else -> null
+                        },
+                        enabled = !state.updateChecking && state.updateChannel != UpdateChannel.OFF,
+                        onClick = {
+                            if (info?.newer == true && info.release != null) {
+                                controller.openUpdateSheet(info.release)
+                            } else {
+                                controller.checkForUpdates(silent = false)
+                            }
+                        },
+                        endActions = {
+                            if (info?.newer == true && info.release != null) {
+                                Text(
+                                    text = info.release.tagName,
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = MiuixTheme.colorScheme.primary,
+                                )
+                            }
+                        },
+                    )
+                    ArrowPreference(
+                        title = "问题反馈",
+                        onClick = { showFeedbackSheet = true },
+                    )
+                    ArrowPreference(
+                        title = "源代码",
+                        summary = "如果 HyperFCM 帮到了你，请在 GitHub 点个 Star，这对我们意义重大",
+                        onClick = { openUrl(UpdateChecker.REPO_URL) },
                     )
                 }
             }
@@ -403,14 +397,116 @@ fun SettingsScreen(
         onConfirm = { controller.setProtectionEnabled(false) },
     )
 
-    HfcInfoDialog(
-        show = showAboutDialog,
-        title = "HyperFCM",
-        message = "版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n\n" +
-            "基于 Rust 核心与 Miuix 构建。\n" +
-            "github.com/HCen229/Hyper-FCM\n" +
-            "许可：GPL 3.0",
+    GlassBottomSheet(
+        show = showChangelogSheet,
+        onDismissRequest = { showChangelogSheet = false },
         backdrop = pageBackdrop,
-        onDismiss = { showAboutDialog = false },
-    )
+        progressiveBlur = isRuntimeShaderSupported(),
+        insideMargin = DpSize(0.dp, 0.dp),
+        title = "版本 ${BuildConfig.VERSION_NAME}",
+    ) { sheetPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(top = sheetPadding.calculateTopPadding(), bottom = 28.dp),
+        ) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = HfcCardHorizontalPadding),
+                insideMargin = PaddingValues(16.dp),
+            ) {
+                Text(
+                    text = "${Changelog.CURRENT_VERSION_TAG} · ${Changelog.CURRENT_RELEASE_DATE} · 许可 GPL 3.0",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Spacer(Modifier.height(10.dp))
+                SelectionContainer {
+                    Text(
+                        text = Changelog.currentNotes,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceContainer,
+                        lineHeight = 21.sp,
+                    )
+                }
+            }
+        }
+    }
+
+    GlassBottomSheet(
+        show = showFeedbackSheet,
+        onDismissRequest = { showFeedbackSheet = false },
+        backdrop = pageBackdrop,
+        progressiveBlur = isRuntimeShaderSupported(),
+        insideMargin = DpSize(0.dp, 0.dp),
+        title = "问题反馈",
+    ) { sheetPadding ->
+        val envText = remember(state.activeBackend, state.status, state.connectionError, state.mode) {
+            FeedbackBuilder.environmentSummary(state)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(top = sheetPadding.calculateTopPadding(), bottom = 28.dp),
+        ) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = HfcCardHorizontalPadding),
+                insideMargin = PaddingValues(16.dp),
+            ) {
+                Text(
+                    text = "提交 Issue 时会自动附带以下脱敏环境信息（不含账号与设备标识）：",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Spacer(Modifier.height(10.dp))
+                SelectionContainer {
+                    Text(
+                        text = envText,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceContainer,
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = HfcCardHorizontalPadding),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Button(
+                    onClick = {
+                        val text = FeedbackBuilder.buildDiagnosticClipboardText(state)
+                        val manager = context.getSystemService(ClipboardManager::class.java)
+                        manager.setPrimaryClip(ClipData.newPlainText("HyperFCM 诊断信息", text))
+                        controller.messages.tryEmit("已复制诊断信息")
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("复制诊断日志", style = MiuixTheme.textStyles.button)
+                }
+                Button(
+                    onClick = {
+                        showFeedbackSheet = false
+                        openUrl(FeedbackBuilder.buildIssueUrl(state))
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    Text(
+                        text = "提交 Issue",
+                        style = MiuixTheme.textStyles.button,
+                        color = MiuixTheme.colorScheme.onPrimary,
+                    )
+                }
+            }
+        }
+    }
 }

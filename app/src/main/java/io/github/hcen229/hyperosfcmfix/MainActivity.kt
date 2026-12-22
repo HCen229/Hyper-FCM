@@ -5,8 +5,6 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.os.Process
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -29,9 +27,7 @@ class MainActivity : ComponentActivity() {
     private var notificationPermission by mutableStateOf(false)
     private var isStarted = false
     private var suppressNextAutoExit = false
-    private var pendingProcessExit = false
     private var backgroundExitJob: Job? = null
-    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -43,6 +39,7 @@ class MainActivity : ComponentActivity() {
 
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
         suppressNextAutoExit = false
+        app().controller.suppressNextAutoExit = false
         app().controller.scope.launch {
             app().controller.onShizukuPermissionResult(grantResult == PackageManager.PERMISSION_GRANTED)
         }
@@ -79,7 +76,6 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         isStarted = true
         startedActivities.incrementAndGet()
-        pendingProcessExit = false
         backgroundExitJob?.cancel()
         backgroundExitJob = null
         Shizuku.addBinderReceivedListenerSticky(shizukuBinderAlive)
@@ -116,29 +112,16 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         backgroundExitJob?.cancel()
         backgroundExitJob = null
-        val exitNow = pendingProcessExit && !isChangingConfigurations
         super.onDestroy()
-        if (exitNow) {
-            mainHandler.postDelayed(
-                {
-                    if (startedActivities.get() <= 0) {
-                        Process.killProcess(Process.myPid())
-                    }
-                },
-                EXIT_SETTLE_MS,
-            )
-        }
     }
 
     private fun triggerBackgroundExit() {
         backgroundExitJob?.cancel()
-        val st = app().controller.state.value
-        if (!st.busy && !st.connecting) {
-            pendingProcessExit = true
-            finishAndRemoveTask()
-            return
-        }
         backgroundExitJob = app().controller.scope.launch {
+            // Let onSaveInstanceState() and activityStopped() finish so the Recents
+            // task remains valid and clickable (just like normal Android LMK reclaim),
+            // while still beating HyperOS GreezeManager QuickFreeze.
+            delay(EXIT_SETTLE_MS)
             var waited = 0L
             while (!isStarted && waited < MAX_BUSY_WAIT_MS) {
                 val current = app().controller.state.value
@@ -147,12 +130,11 @@ class MainActivity : ComponentActivity() {
                 waited += 200L
             }
             if (!isStarted &&
-                !isFinishing &&
-                !isDestroyed &&
+                startedActivities.get() <= 0 &&
+                !isChangingConfigurations &&
                 app().controller.state.value.autoExitInBackground
             ) {
-                pendingProcessExit = true
-                finishAndRemoveTask()
+                Process.killProcess(Process.myPid())
             }
         }
     }
@@ -167,8 +149,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        const val EXIT_SETTLE_MS = 600L
         const val MAX_BUSY_WAIT_MS = 15_000L
-        const val EXIT_SETTLE_MS = 80L
         val startedActivities = AtomicInteger(0)
     }
 }

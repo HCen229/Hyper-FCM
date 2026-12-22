@@ -1,5 +1,7 @@
 package io.github.hcen229.hyperosfcmfix.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -7,13 +9,23 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,21 +36,32 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.hcen229.hyperosfcmfix.core.AppController
+import io.github.hcen229.hyperosfcmfix.core.GithubRelease
 import io.github.hcen229.hyperosfcmfix.core.ThemeMode
 import io.github.hcen229.hyperosfcmfix.core.UiState
+import io.github.hcen229.hyperosfcmfix.core.UpdateChecker
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -247,6 +270,112 @@ private fun HfcContent(
                     .padding(horizontal = 20.dp, vertical = if (showThemePage) 20.dp else 78.dp)
                     .widthIn(max = 480.dp),
             )
+
+            UpdateAvailableBottomSheet(
+                release = state.pendingUpdateRelease,
+                backdrop = pageBackdrop,
+                onDismiss = controller::dismissUpdateSheet,
+                onIgnore = { tag -> controller.ignoreUpdateVersion(tag) },
+                onExternalOpen = controller::markExternalNavigation,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UpdateAvailableBottomSheet(
+    release: GithubRelease?,
+    backdrop: LayerBackdrop?,
+    onDismiss: () -> Unit,
+    onIgnore: (String) -> Unit,
+    onExternalOpen: () -> Unit,
+) {
+    val context = LocalContext.current
+    val notes = remember(release?.body) {
+        UpdateChecker.formatReleaseNotes(release?.body.orEmpty())
+            .ifBlank { "该版本未提供更新日志。" }
+    }
+    GlassBottomSheet(
+        show = release != null,
+        onDismissRequest = onDismiss,
+        backdrop = backdrop,
+        progressiveBlur = isRuntimeShaderSupported(),
+        insideMargin = DpSize(0.dp, 0.dp),
+        title = "发现新版本 ${release?.tagName.orEmpty()}",
+    ) { sheetPadding ->
+        if (release != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = sheetPadding.calculateTopPadding(), bottom = 28.dp),
+            ) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = HfcCardHorizontalPadding),
+                    insideMargin = PaddingValues(16.dp),
+                ) {
+                    val meta = buildList {
+                        if (release.name.isNotBlank() && release.name != release.tagName) {
+                            add(release.name)
+                        }
+                        if (release.publishedAt.isNotBlank()) {
+                            add("发布于 ${release.publishedAt.take(10)}")
+                        }
+                    }.joinToString(" · ")
+                    if (meta.isNotBlank()) {
+                        Text(
+                            text = meta,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    SelectionContainer {
+                        Text(
+                            text = notes,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceContainer,
+                            lineHeight = 21.sp,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = HfcCardHorizontalPadding),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Button(
+                        onClick = { onIgnore(release.tagName) },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("忽略此版本", style = MiuixTheme.textStyles.button)
+                    }
+                    Button(
+                        onClick = {
+                            onDismiss()
+                            onExternalOpen()
+                            val target = release.apkAsset?.downloadUrl?.takeIf { it.isNotBlank() }
+                                ?: release.htmlUrl
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
+                            } catch (_: Exception) {
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                    ) {
+                        Text(
+                            text = "更新",
+                            style = MiuixTheme.textStyles.button,
+                            color = MiuixTheme.colorScheme.onPrimary,
+                        )
+                    }
+                }
+            }
         }
     }
 }

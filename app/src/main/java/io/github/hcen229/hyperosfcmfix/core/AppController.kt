@@ -40,8 +40,11 @@ data class UiState(
     val logs: List<LogEntry> = emptyList(),
     val logsLoading: Boolean = false,
     val updateChannel: UpdateChannel = UpdateChannel.STABLE,
+    val silentUpdateCheck: Boolean = true,
+    val ignoredUpdateTag: String? = null,
     val updateInfo: UpdateInfo? = null,
     val updateChecking: Boolean = false,
+    val pendingUpdateRelease: GithubRelease? = null,
     val monetEnabled: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val autoExitInBackground: Boolean = true,
@@ -59,6 +62,8 @@ class AppController(private val app: FcmFixApplication) {
             updateChannel = UpdateChannel.entries.firstOrNull {
                 it.storage == prefs.getString(KEY_UPDATE_CHANNEL, null)
             } ?: UpdateChannel.STABLE,
+            silentUpdateCheck = prefs.getBoolean(KEY_SILENT_UPDATE_CHECK, true),
+            ignoredUpdateTag = prefs.getString(KEY_IGNORED_UPDATE_TAG, null),
             monetEnabled = prefs.getBoolean(KEY_MONET_ENABLED, false),
             themeMode = ThemeMode.entries.firstOrNull {
                 it.storage == prefs.getString(KEY_THEME_MODE, null)
@@ -88,7 +93,10 @@ class AppController(private val app: FcmFixApplication) {
         scope.launch {
             refreshPlatform()
             connectCurrent(snapshot = null, applySnapshot = false)
-            if (_state.value.updateChannel != UpdateChannel.OFF) checkForUpdates(silent = true)
+            val st = _state.value
+            if (st.updateChannel != UpdateChannel.OFF && st.silentUpdateCheck) {
+                checkForUpdates(silent = true)
+            }
         }
     }
 
@@ -126,6 +134,7 @@ class AppController(private val app: FcmFixApplication) {
     fun requestShizukuPermission() {
         refreshPlatformPublic()
         if (!_state.value.shizukuRunning) {
+            suppressNextAutoExit = true
             shizukuBackend.openManager()
             snack("请先启动 Shizuku，再返回授权")
             return
@@ -136,7 +145,12 @@ class AppController(private val app: FcmFixApplication) {
     }
 
     fun openShizukuManager() {
+        suppressNextAutoExit = true
         shizukuBackend.openManager()
+    }
+
+    fun markExternalNavigation() {
+        suppressNextAutoExit = true
     }
 
     suspend fun onShizukuPermissionResult(granted: Boolean) {
@@ -462,8 +476,27 @@ class AppController(private val app: FcmFixApplication) {
 
     fun setUpdateChannel(channel: UpdateChannel) {
         prefs.edit().putString(KEY_UPDATE_CHANNEL, channel.storage).apply()
-        _state.update { it.copy(updateChannel = channel, updateInfo = null) }
+        _state.update { it.copy(updateChannel = channel, updateInfo = null, pendingUpdateRelease = null) }
         if (channel != UpdateChannel.OFF) checkForUpdates(silent = false)
+    }
+
+    fun setSilentUpdateCheck(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SILENT_UPDATE_CHECK, enabled).apply()
+        _state.update { it.copy(silentUpdateCheck = enabled) }
+    }
+
+    fun openUpdateSheet(release: GithubRelease) {
+        _state.update { it.copy(pendingUpdateRelease = release) }
+    }
+
+    fun dismissUpdateSheet() {
+        _state.update { it.copy(pendingUpdateRelease = null) }
+    }
+
+    fun ignoreUpdateVersion(tagName: String) {
+        prefs.edit().putString(KEY_IGNORED_UPDATE_TAG, tagName).apply()
+        _state.update { it.copy(ignoredUpdateTag = tagName, pendingUpdateRelease = null) }
+        snack("已忽略 $tagName")
     }
 
     fun setMonetEnabled(enabled: Boolean) {
@@ -491,8 +524,17 @@ class AppController(private val app: FcmFixApplication) {
         scope.launch {
             _state.update { it.copy(updateChecking = true) }
             val info = UpdateChecker.check(channel, BuildConfig.VERSION_NAME)
-            _state.update { it.copy(updateChecking = false, updateInfo = info) }
-            if (!silent) snack(info.message)
+            val shouldPopSheet = info.newer &&
+                info.release != null &&
+                (!silent || info.release.tagName != _state.value.ignoredUpdateTag)
+            _state.update {
+                it.copy(
+                    updateChecking = false,
+                    updateInfo = info,
+                    pendingUpdateRelease = if (shouldPopSheet) info.release else it.pendingUpdateRelease,
+                )
+            }
+            if (!silent && !shouldPopSheet) snack(info.message)
         }
     }
 
@@ -576,6 +618,7 @@ class AppController(private val app: FcmFixApplication) {
     }
 
     fun openNotificationSettings() {
+        suppressNextAutoExit = true
         SystemNotifier.openChannelSettings(app)
     }
 
@@ -593,6 +636,8 @@ class AppController(private val app: FcmFixApplication) {
     private companion object {
         const val KEY_BACKEND_MODE = "backend_mode"
         const val KEY_UPDATE_CHANNEL = "update_channel"
+        const val KEY_SILENT_UPDATE_CHECK = "silent_update_check"
+        const val KEY_IGNORED_UPDATE_TAG = "ignored_update_tag"
         const val KEY_CACHED_CONFIG = "cached_config"
         const val KEY_MONET_ENABLED = "monet_enabled"
         const val KEY_THEME_MODE = "theme_mode"
