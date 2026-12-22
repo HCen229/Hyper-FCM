@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
@@ -16,9 +17,53 @@ import kotlinx.coroutines.withContext
 data class InstalledFcmApp(
     val packageName: String,
     val label: String,
-    val icon: ImageBitmap?,
     val installed: Boolean,
 )
+
+object AppIconCache {
+    private const val MAX_ENTRIES = 48
+    private const val ICON_SIZE = 96
+
+    private val cache = LruCache<String, ImageBitmap>(MAX_ENTRIES)
+
+    fun get(packageName: String): ImageBitmap? = cache.get(packageName)
+
+    suspend fun load(context: Context, packageName: String): ImageBitmap? {
+        cache.get(packageName)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            cache.get(packageName)?.let { return@withContext it }
+            val loaded = runCatching {
+                val pm = context.packageManager
+                val info = pm.getApplicationInfo(packageName, 0)
+                pm.getApplicationIcon(info).toBitmap(ICON_SIZE)
+            }.getOrNull()
+            if (loaded != null) {
+                cache.put(packageName, loaded)
+            }
+            loaded
+        }
+    }
+
+    fun clear() {
+        cache.evictAll()
+    }
+
+    private fun Drawable.toBitmap(size: Int): ImageBitmap {
+        (this as? BitmapDrawable)?.bitmap?.let { source ->
+            val scaled = if (source.width == size && source.height == size) {
+                source
+            } else {
+                Bitmap.createScaledBitmap(source, size, size, true)
+            }
+            return scaled.asImageBitmap()
+        }
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        setBounds(0, 0, size, size)
+        draw(canvas)
+        return bitmap.asImageBitmap()
+    }
+}
 
 object InstalledApps {
     suspend fun load(context: Context, savedPackages: Collection<String>): List<InstalledFcmApp> =
@@ -40,30 +85,15 @@ object InstalledApps {
                     InstalledFcmApp(
                         packageName = packageName,
                         label = pm.getApplicationLabel(info).toString(),
-                        icon = runCatching { pm.getApplicationIcon(info).toBitmap(ICON_SIZE) }.getOrNull(),
                         installed = true,
                     )
                 }.getOrElse {
                     InstalledFcmApp(
                         packageName = packageName,
                         label = packageName,
-                        icon = null,
                         installed = false,
                     )
                 }
             }
         }
-
-    private fun Drawable.toBitmap(size: Int): ImageBitmap {
-        (this as? BitmapDrawable)?.bitmap?.let { source ->
-            return Bitmap.createScaledBitmap(source, size, size, true).asImageBitmap()
-        }
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        setBounds(0, 0, size, size)
-        draw(canvas)
-        return bitmap.asImageBitmap()
-    }
-
-    private const val ICON_SIZE = 112
 }

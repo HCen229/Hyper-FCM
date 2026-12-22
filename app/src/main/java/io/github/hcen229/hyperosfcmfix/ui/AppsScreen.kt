@@ -17,10 +17,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,17 +33,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.github.hcen229.hyperosfcmfix.core.AppController
+import io.github.hcen229.hyperosfcmfix.core.AppIconCache
 import io.github.hcen229.hyperosfcmfix.core.AppPolicy
 import io.github.hcen229.hyperosfcmfix.core.GuardConfig
 import io.github.hcen229.hyperosfcmfix.core.InstalledFcmApp
 import io.github.hcen229.hyperosfcmfix.core.UiState
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -59,6 +65,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Locale
 
@@ -70,6 +77,7 @@ fun AppsScreen(
     controller: AppController,
     contentBackdrop: LayerBackdrop?,
     pageBackdrop: LayerBackdrop?,
+    isActive: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -79,8 +87,8 @@ fun AppsScreen(
     val apps = state.apps
     val config = state.status?.config
 
-    LaunchedEffect(Unit) {
-        if (state.apps == null && !state.loadingApps) controller.loadApps()
+    LaunchedEffect(isActive) {
+        if (isActive && state.apps == null && !state.loadingApps) controller.loadApps()
     }
     LaunchedEffect(apps, selectedPackage) {
         if (apps != null && selectedPackage != null && apps.none { it.packageName == selectedPackage }) {
@@ -199,13 +207,9 @@ fun AppsScreen(
                 )
             }
 
-            val sheetBackdrop = if (isRuntimeShaderSupported()) {
-                rememberLayerBackdrop()
-            } else {
-                null
-            }
+            val showSheet = !wide && selectedApp != null && config != null
             GlassBottomSheet(
-                show = !wide && selectedApp != null && config != null,
+                show = showSheet,
                 onDismissRequest = { selectedPackage = null },
                 backdrop = pageBackdrop,
                 progressiveBlur = isRuntimeShaderSupported(),
@@ -213,6 +217,7 @@ fun AppsScreen(
                 title = selectedApp?.label ?: "",
             ) { sheetPadding ->
                 if (selectedApp != null && config != null) {
+                    val sheetBackdrop = if (isRuntimeShaderSupported()) rememberLayerBackdrop() else null
                     AppDetailContent(
                         app = selectedApp,
                         policy = config.policyFor(selectedApp.packageName),
@@ -307,25 +312,37 @@ private fun AppListColumn(
         } else {
             if (enabled.isNotEmpty()) {
                 item(key = "title_enabled") { SmallTitle("已启用（${enabled.size}）· 点击行可调整细项") }
-                item(key = "group_enabled") {
-                    AppGroupCard(enabled, config, selectedPackage, toggleEnabled, onSelect, onToggle)
-                }
+                appGroupItems(
+                    keyPrefix = "en",
+                    apps = enabled,
+                    config = config,
+                    selectedPackage = selectedPackage,
+                    toggleEnabled = toggleEnabled,
+                    onSelect = onSelect,
+                    onToggle = onToggle,
+                )
             }
             if (disabled.isNotEmpty()) {
                 item(key = "title_disabled") {
                     if (enabled.isNotEmpty()) Spacer(Modifier.height(12.dp))
                     SmallTitle(if (enabled.isEmpty()) "FCM 应用（${disabled.size}）" else "未启用（${disabled.size}）")
                 }
-                item(key = "group_disabled") {
-                    AppGroupCard(disabled, config, selectedPackage, toggleEnabled, onSelect, onToggle)
-                }
+                appGroupItems(
+                    keyPrefix = "dis",
+                    apps = disabled,
+                    config = config,
+                    selectedPackage = selectedPackage,
+                    toggleEnabled = toggleEnabled,
+                    onSelect = onSelect,
+                    onToggle = onToggle,
+                )
             }
         }
     }
 }
 
-@Composable
-private fun AppGroupCard(
+private fun LazyListScope.appGroupItems(
+    keyPrefix: String,
     apps: List<InstalledFcmApp>,
     config: GuardConfig?,
     selectedPackage: String?,
@@ -333,14 +350,26 @@ private fun AppGroupCard(
     onSelect: (String) -> Unit,
     onToggle: (String, Boolean) -> Unit,
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = HfcCardHorizontalPadding),
-    ) {
-        apps.forEach { app ->
-            val policy = config?.policyFor(app.packageName) ?: AppPolicy.defaultFor(app.packageName)
-            val summary = buildString {
+    val lastIndex = apps.lastIndex
+    itemsIndexed(
+        items = apps,
+        key = { _, app -> "${keyPrefix}_${app.packageName}" },
+        contentType = { _, _ -> "app_row" },
+    ) { index, app ->
+        val isFirst = index == 0
+        val isLast = index == lastIndex
+        val shape = remember(isFirst, isLast) {
+            val r = CardDefaults.CornerRadius
+            RoundedCornerShape(
+                topStart = if (isFirst) r else 0.dp,
+                topEnd = if (isFirst) r else 0.dp,
+                bottomStart = if (isLast) r else 0.dp,
+                bottomEnd = if (isLast) r else 0.dp,
+            )
+        }
+        val policy = config?.policyFor(app.packageName) ?: AppPolicy.defaultFor(app.packageName)
+        val summary = remember(policy, app.packageName, selectedPackage) {
+            buildString {
                 if (policy.appEnabled) {
                     val tags = buildList {
                         if (policy.aurogonEnabled) add("Aurogon")
@@ -358,29 +387,48 @@ private fun AppGroupCard(
                 }
                 if (selectedPackage == app.packageName) append(" · 当前")
             }
-            BasicComponent(
-                title = app.label,
-                summary = summary,
-                startAction = { AppIcon(app, 38) },
-                onClick = { onSelect(app.packageName) },
-                endActions = {
-                    Switch(
-                        checked = policy.appEnabled,
-                        onCheckedChange = { checked -> onToggle(app.packageName, checked) },
-                        enabled = toggleEnabled,
-                    )
-                },
-            )
+        }
+        CompositionLocalProvider(
+            LocalContentColor provides MiuixTheme.colorScheme.onSurfaceContainer,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = HfcCardHorizontalPadding)
+                    .clip(shape)
+                    .background(MiuixTheme.colorScheme.surfaceContainer),
+            ) {
+                BasicComponent(
+                    title = app.label,
+                    summary = summary,
+                    startAction = { AppIcon(app, 38) },
+                    onClick = { onSelect(app.packageName) },
+                    endActions = {
+                        Switch(
+                            checked = policy.appEnabled,
+                            onCheckedChange = { checked -> onToggle(app.packageName, checked) },
+                            enabled = toggleEnabled,
+                        )
+                    },
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun AppIcon(app: InstalledFcmApp, size: Int) {
-    val icon = app.icon
-    if (icon != null) {
+    val context = LocalContext.current
+    var icon by remember(app.packageName) { mutableStateOf(AppIconCache.get(app.packageName)) }
+    LaunchedEffect(app.packageName, app.installed) {
+        if (icon == null && app.installed) {
+            icon = AppIconCache.load(context, app.packageName)
+        }
+    }
+    val loaded = icon
+    if (loaded != null) {
         Image(
-            bitmap = icon,
+            bitmap = loaded,
             contentDescription = null,
             modifier = Modifier
                 .size(size.dp)

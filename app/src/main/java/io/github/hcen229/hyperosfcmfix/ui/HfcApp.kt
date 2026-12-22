@@ -25,13 +25,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.hcen229.hyperosfcmfix.core.AppController
 import io.github.hcen229.hyperosfcmfix.core.ThemeMode
 import io.github.hcen229.hyperosfcmfix.core.UiState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
@@ -90,15 +92,16 @@ fun HfcApp(
         )
     }
     val snackbarHostState = remember { SnackbarHostState() }
+    val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(controller) {
-        launch {
-            controller.messages.collect { message ->
-                snackbarHostState.showSnackbar(message)
-            }
+        controller.messages.collect { message ->
+            snackbarHostState.showSnackbar(message)
         }
-        launch {
+    }
+    LaunchedEffect(controller, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
-                delay(2500)
+                delay(4_000)
                 controller.refreshStatus()
             }
         }
@@ -132,17 +135,7 @@ private fun HfcContent(
     val blurSupported = remember { isRuntimeShaderSupported() }
     val surfaceColor = MiuixTheme.colorScheme.surface
     val pageBackdrop = if (blurSupported) rememberLayerBackdrop(backgroundColor = surfaceColor) else null
-    val homeBackdrop = if (blurSupported) rememberLayerBackdrop(backgroundColor = surfaceColor) else null
-    val appsBackdrop = if (blurSupported) rememberLayerBackdrop(backgroundColor = surfaceColor) else null
-    val diagBackdrop = if (blurSupported) rememberLayerBackdrop(backgroundColor = surfaceColor) else null
-    val settingsBackdrop = if (blurSupported) rememberLayerBackdrop(backgroundColor = surfaceColor) else null
-    val themeBackdrop = if (blurSupported) rememberLayerBackdrop(backgroundColor = surfaceColor) else null
-    val activeBackdrop = when (tab) {
-        TAB_HOME -> homeBackdrop
-        TAB_APPS -> appsBackdrop
-        TAB_DIAGNOSTICS -> diagBackdrop
-        else -> settingsBackdrop
-    }
+    val tabBackdrop = if (blurSupported) rememberLayerBackdrop(backgroundColor = surfaceColor) else null
 
     val homeIcon = remember { MiuixIcons.Symbol.HomeButton.toImageVector() }
     val appsIcon = remember { MiuixIcons.Symbol.GridView.toImageVector() }
@@ -182,15 +175,16 @@ private fun HfcContent(
             ) {
                 HorizontalPager(
                     state = pagerState,
-                    beyondViewportPageCount = TAB_COUNT - 1,
+                    beyondViewportPageCount = 0,
                     userScrollEnabled = false,
                     modifier = Modifier.fillMaxSize(),
                 ) { page ->
+                    val currentBackdrop = if (page == pagerState.currentPage) tabBackdrop else null
                     when (page) {
                         TAB_HOME -> HomeScreen(
                             state = state,
                             controller = controller,
-                            contentBackdrop = homeBackdrop,
+                            contentBackdrop = currentBackdrop,
                             onOpenApps = onOpenApps,
                             onOpenDiagnostics = onOpenDiagnostics,
                             onRequestNotificationPermission = onRequestNotificationPermission,
@@ -198,18 +192,19 @@ private fun HfcContent(
                         TAB_APPS -> AppsScreen(
                             state = state,
                             controller = controller,
-                            contentBackdrop = appsBackdrop,
+                            contentBackdrop = currentBackdrop,
                             pageBackdrop = pageBackdrop,
+                            isActive = tab == TAB_APPS,
                         )
                         TAB_DIAGNOSTICS -> DiagnosticsScreen(
                             state = state,
                             controller = controller,
-                            contentBackdrop = diagBackdrop,
+                            contentBackdrop = currentBackdrop,
                         )
                         else -> SettingsScreen(
                             state = state,
                             controller = controller,
-                            contentBackdrop = settingsBackdrop,
+                            contentBackdrop = currentBackdrop,
                             pageBackdrop = pageBackdrop,
                             onOpenTheme = onOpenTheme,
                             onRequestNotificationPermission = onRequestNotificationPermission,
@@ -221,7 +216,7 @@ private fun HfcContent(
                     items = tabs,
                     selectedIndex = tab,
                     onSelect = { tab = it },
-                    backdrop = activeBackdrop,
+                    backdrop = tabBackdrop,
                     visible = !showThemePage,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -235,6 +230,7 @@ private fun HfcContent(
                 enter = slideInHorizontally(initialOffsetX = { it / 3 }) + fadeIn(),
                 exit = slideOutHorizontally(targetOffsetX = { it / 3 }) + fadeOut(),
             ) {
+                val themeBackdrop = if (blurSupported) rememberLayerBackdrop(backgroundColor = surfaceColor) else null
                 ThemeSettingsScreen(
                     state = state,
                     controller = controller,

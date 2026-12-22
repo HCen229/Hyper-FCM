@@ -20,13 +20,33 @@ android {
         targetSdk = 37
         versionCode = 3
         versionName = "0.1.0"
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
+    }
+
+    signingConfigs {
+        create("release") {
+            val keystorePath = System.getenv("HFC_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("HFC_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("HFC_KEY_ALIAS")
+                keyPassword = System.getenv("HFC_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
-            optimization {
-                enable = true
-            }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            val hasReleaseKeystore = !System.getenv("HFC_KEYSTORE_PATH").isNullOrBlank()
+            signingConfig = signingConfigs.getByName(if (hasReleaseKeystore) "release" else "debug")
         }
     }
     compileOptions {

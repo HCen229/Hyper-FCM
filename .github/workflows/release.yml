@@ -46,9 +46,9 @@ jobs:
       - name: Build installable APK
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:assembleDebug
+          ./gradlew :app:assembleRelease
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/Hyper-FCM-${GITHUB_REF_NAME}-debug-signed.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/Hyper-FCM-${GITHUB_REF_NAME}-arm64-v8a.apk"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

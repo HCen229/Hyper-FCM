@@ -1,8 +1,6 @@
 package io.github.hcen229.hyperosfcmfix.core
 
 import android.content.Context
-import android.content.pm.PackageManager
-import androidx.compose.ui.graphics.ImageBitmap
 import io.github.hcen229.hyperosfcmfix.BuildConfig
 import io.github.hcen229.hyperosfcmfix.FcmFixApplication
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +44,7 @@ data class UiState(
     val updateChecking: Boolean = false,
     val monetEnabled: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val autoExitInBackground: Boolean = true,
 )
 
 class AppController(private val app: FcmFixApplication) {
@@ -64,6 +63,7 @@ class AppController(private val app: FcmFixApplication) {
             themeMode = ThemeMode.entries.firstOrNull {
                 it.storage == prefs.getString(KEY_THEME_MODE, null)
             } ?: ThemeMode.SYSTEM,
+            autoExitInBackground = prefs.getBoolean(KEY_AUTO_EXIT_BG, true),
         ),
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -76,6 +76,8 @@ class AppController(private val app: FcmFixApplication) {
     private val backgroundStarted = AtomicBoolean(false)
     private var activeBackend: PrivilegedBackend? = null
     private var lastAttemptedKind: BackendKind? = null
+    private var lastCachedConfig: GuardConfig? = null
+    @Volatile var suppressNextAutoExit: Boolean = false
 
     init {
         SystemNotifier.ensureChannel(app)
@@ -86,7 +88,6 @@ class AppController(private val app: FcmFixApplication) {
         scope.launch {
             refreshPlatform()
             connectCurrent(snapshot = null, applySnapshot = false)
-            loadApps()
             if (_state.value.updateChannel != UpdateChannel.OFF) checkForUpdates(silent = true)
         }
     }
@@ -129,6 +130,7 @@ class AppController(private val app: FcmFixApplication) {
             snack("请先启动 Shizuku，再返回授权")
             return
         }
+        suppressNextAutoExit = true
         shizukuBackend.requestPermission()
         snack("请在 Shizuku 弹窗中允许本应用")
     }
@@ -474,6 +476,11 @@ class AppController(private val app: FcmFixApplication) {
         _state.update { it.copy(themeMode = mode) }
     }
 
+    fun setAutoExitInBackground(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_EXIT_BG, enabled).apply()
+        _state.update { it.copy(autoExitInBackground = enabled) }
+    }
+
     fun checkForUpdates(silent: Boolean = false) {
         if (_state.value.updateChecking) return
         val channel = _state.value.updateChannel
@@ -573,6 +580,8 @@ class AppController(private val app: FcmFixApplication) {
     }
 
     private fun cacheConfig(config: GuardConfig) {
+        if (config == lastCachedConfig) return
+        lastCachedConfig = config
         prefs.edit().putString(KEY_CACHED_CONFIG, AppJson.encodeToString(GuardConfig.serializer(), config)).apply()
     }
 
@@ -587,6 +596,7 @@ class AppController(private val app: FcmFixApplication) {
         const val KEY_CACHED_CONFIG = "cached_config"
         const val KEY_MONET_ENABLED = "monet_enabled"
         const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_AUTO_EXIT_BG = "auto_exit_bg"
         val CONNECTION_ERROR_CODES = setOf(
             "root_disconnected",
             "root_denied",

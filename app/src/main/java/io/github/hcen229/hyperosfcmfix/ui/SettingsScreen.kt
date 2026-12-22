@@ -367,6 +367,12 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .padding(horizontal = HfcCardHorizontalPadding),
                 ) {
+                    SwitchPreference(
+                        checked = state.autoExitInBackground,
+                        onCheckedChange = controller::setAutoExitInBackground,
+                        title = "退后台自动释放进程",
+                        summary = "切到后台时自动结束前端进程以清空内存，不影响后台守护",
+                    )
                     BasicComponent(
                         title = "停用并清理策略",
                         summary = "暂停守护，移除受管 Aurogon 规则，并将托管电池策略恢复为“优化”",
