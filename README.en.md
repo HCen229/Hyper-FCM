@@ -23,14 +23,14 @@
 
 Hyper-FCM is an independent rewrite based on [dingwen07/hyperos-fcm-fix](https://github.com/dingwen07/hyperos-fcm-fix). Long-running polling and policy enforcement live in a standalone native Rust daemon (`libhfc_daemon.so`) that keeps running even after the UI process is closed or force-stopped. The interface is built with **Miuix `0.9.5-rc06`**, featuring HyperOS 4-style progressive top-bar blur, a floating glass navigation bar, glass dropdown menus, bottom sheets, and optional Monet dynamic theming.
 
-| Metric | Upstream Kotlin Guard | Hyper-FCM Root Daemon |
-| --- | ---: | ---: |
-| Resident processes | Main process + `:guard` | `libhfc_daemon.so` |
-| `TOTAL PSS` | 108.4 MiB | **2.11 MiB** |
-| `RSS` | 263.6 MiB | **2.42 MiB** |
-| Threads | 49 + 20 | **2** |
+| Metric | Upstream `:guard` only | Upstream total (w/ bg UI) | Hyper-FCM Root Daemon |
+| --- | ---: | ---: | ---: |
+| Resident processes | `:guard` | Main process + `:guard` | `libhfc_daemon.so` |
+| `TOTAL PSS` | 68.5 MiB | 108.4 MiB | **2.11 MiB** |
+| `RSS` | 86.0 MiB | 263.6 MiB | **2.42 MiB** |
+| Threads | 20 | 49 + 20 | **2** |
 
-> Measured on Redmi K90 Ultra (`OS4.0.11.0.XHPCNXM`, KernelSU `3.3.2`) using `dumpsys meminfo` and `/proc/<pid>`.
+> Measured on Redmi K90 Ultra (`OS4.0.11.0.XHPCNXM`, KernelSU `3.3.2`) using `dumpsys meminfo` and `/proc/<pid>`. Hyper-FCM enables automatic background UI process exit by default so only `libhfc_daemon.so` stays resident; Shizuku compatibility mode runs its `UserService` inside Android ART and does not share the ~2 MiB Root footprint.
 
 ## Features
 

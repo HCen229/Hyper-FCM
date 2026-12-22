@@ -23,14 +23,14 @@
 
 本项目基于 [dingwen07/hyperos-fcm-fix](https://github.com/dingwen07/hyperos-fcm-fix) 独立重写。长期运行的轮询与策略同步迁移到了独立的原生 Rust 守护进程（`libhfc_daemon.so`），关闭或强制停止界面进程后仍可继续工作；界面使用 **Miuix `0.9.5-rc06`** 构建，适配 HyperOS 4 风格（渐进模糊顶栏、悬浮玻璃导航栏、玻璃下拉菜单与底栏面板、莫奈取色）。
 
-| 指标 | 上游 Kotlin 守护 | 本项目 Root 守护 |
-| --- | ---: | ---: |
-| 常驻进程 | 主进程 + `:guard` | `libhfc_daemon.so` |
-| `TOTAL PSS` | 108.4 MiB | **2.11 MiB** |
-| `RSS` | 263.6 MiB | **2.42 MiB** |
-| 线程数 | 49 + 20 | **2** |
+| 指标 | 上游 `:guard`（仅守护） | 上游总计（含后台主进程） | 本项目 Root 守护 |
+| --- | ---: | ---: | ---: |
+| 常驻进程 | `:guard` | 主进程 + `:guard` | `libhfc_daemon.so` |
+| `TOTAL PSS` | 68.5 MiB | 108.4 MiB | **2.11 MiB** |
+| `RSS` | 86.0 MiB | 263.6 MiB | **2.42 MiB** |
+| 线程数 | 20 | 49 + 20 | **2** |
 
-> 数据采集于 Redmi K90 Ultra（`OS4.0.11.0.XHPCNXM`，KernelSU `3.3.2`），同一口径使用 `dumpsys meminfo` 与 `/proc/<pid>`。
+> 数据采集于 Redmi K90 Ultra（`OS4.0.11.0.XHPCNXM`，KernelSU `3.3.2`），同一口径使用 `dumpsys meminfo` 与 `/proc/<pid>`。本项目默认开启「退后台自动释放进程」，切后台后仅保留 `libhfc_daemon.so`；Shizuku 兼容模式因 `UserService` 运行在 Android ART 中，不适用该 2 MiB 指标。
 
 ## 主要功能
 
