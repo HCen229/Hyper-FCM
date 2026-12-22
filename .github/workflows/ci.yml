@@ -23,11 +23,11 @@ jobs:
         with:
           targets: aarch64-linux-android
 
-      - uses: android-actions/setup-android@v3
-
       - name: Install Android SDK packages
         run: |
-          sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "ndk;29.0.14206865"
+          SDK_MANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDK_MANAGER" --licenses > /dev/null || true
+          "$SDK_MANAGER" "platform-tools" "platforms;android-37.2" "build-tools;37.0.0" "ndk;29.0.14206865"
 
       - name: Rust tests
         working-directory: core
