@@ -45,6 +45,7 @@ jobs:
 
       - name: Build installable APK
         run: |
+          chmod +x ./gradlew
           ./gradlew :app:assembleDebug
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk "dist/Hyper-FCM-${GITHUB_REF_NAME}-debug-signed.apk"
