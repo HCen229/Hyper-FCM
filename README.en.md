@@ -86,7 +86,7 @@ cd core; cargo test -p hfc-core; cd ..
 .\gradlew.bat :app:testDebugUnitTest
 ```
 
-See `.github/workflows/ci.yml` and `.github/workflows/release.yml` for Linux/CI steps.
+See `.github/workflows/ci.yml` for Linux/CI build and test steps.
 
 ## Project Layout
 

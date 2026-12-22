@@ -86,7 +86,7 @@ cd core; cargo test -p hfc-core; cd ..
 .\gradlew.bat :app:testDebugUnitTest
 ```
 
-CI 与自动发布配置见 `.github/workflows/ci.yml` 和 `.github/workflows/release.yml`。
+CI 构建与测试配置见 `.github/workflows/ci.yml`。
 
 ## 目录结构
 
