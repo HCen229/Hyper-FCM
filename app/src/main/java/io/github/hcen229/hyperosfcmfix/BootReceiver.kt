@@ -1,0 +1,24 @@
+package io.github.hcen229.hyperosfcmfix
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED &&
+            intent.action != Intent.ACTION_MY_PACKAGE_REPLACED
+        ) {
+            return
+        }
+        val app = context.applicationContext as? FcmFixApplication ?: return
+        val pending = goAsync()
+        app.controller.startBackground()
+        app.controller.scope.launch {
+            delay(5_000)
+            pending.finish()
+        }
+    }
+}

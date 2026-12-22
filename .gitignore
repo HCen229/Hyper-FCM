@@ -1,0 +1,20 @@
+.gradle/
+.kotlin/
+**/build/
+local.properties
+*.iml
+.idea/
+core/target/
+references/
+baseline/
+dist/
+PLAN.md
+*.jks
+*.keystore
+
+# Only keep the four screenshots referenced in README
+docs/screenshots/*
+!docs/screenshots/home.png
+!docs/screenshots/apps.png
+!docs/screenshots/app-detail.png
+!docs/screenshots/settings.png

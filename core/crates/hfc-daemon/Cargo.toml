@@ -1,0 +1,10 @@
+[package]
+name = "hfc-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hfc-core = { path = "../hfc-core" }
+serde_json.workspace = true
+libc.workspace = true
