@@ -1,5 +1,7 @@
 package io.github.hcen229.hyperosfcmfix.ui
 
+import android.content.Context
+import io.github.hcen229.hyperosfcmfix.R
 import io.github.hcen229.hyperosfcmfix.core.BackendKind
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -10,57 +12,50 @@ fun formatClock(ms: Long?): String {
     return SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(ms))
 }
 
-fun formatDateTime(ms: Long?): String {
-    if (ms == null) return "尚未执行"
+fun formatDateTime(context: Context, ms: Long?): String {
+    if (ms == null) return context.getString(R.string.state_never_run)
     return SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(ms))
 }
 
-fun formatDuration(seconds: Long): String = when {
-    seconds < 60 -> "${seconds} 秒"
-    seconds < 3600 -> "${seconds / 60} 分钟"
-    seconds < 86_400 -> "${seconds / 3600} 小时 ${(seconds % 3600) / 60} 分"
-    else -> "${seconds / 86_400} 天 ${(seconds % 86_400) / 3600} 小时"
+fun formatDuration(context: Context, seconds: Long): String = when {
+    seconds < 60 -> context.getString(R.string.fmt_seconds, seconds)
+    seconds < 3600 -> context.getString(R.string.fmt_minutes, seconds / 60)
+    seconds < 86_400 -> context.getString(R.string.fmt_hours_minutes, seconds / 3600, (seconds % 3600) / 60)
+    else -> context.getString(R.string.fmt_days_hours, seconds / 86_400, (seconds % 86_400) / 3600)
 }
 
-fun formatMinutes(minutes: Long): String = when (minutes) {
-    0L -> "关闭"
-    else -> "每 $minutes 分钟"
-}
-
-fun formatPoll(seconds: Long): String = "${seconds} 秒"
-
-fun formatTrigger(trigger: String): String = when (trigger) {
-    "" -> "等待首次执行"
-    "startup", "schedule:startup" -> "启动"
-    "manual", "apply", "apply_now" -> "手动"
-    "config", "config_change" -> "配置变更"
-    "schedule:poll" -> "轮询"
-    "schedule:recovery" -> "恢复"
-    "schedule:enforcement" -> "周期执行"
+fun formatTrigger(context: Context, trigger: String): String = when (trigger) {
+    "" -> context.getString(R.string.state_waiting_first_run)
+    "startup", "schedule:startup" -> context.getString(R.string.trigger_startup)
+    "manual", "apply", "apply_now" -> context.getString(R.string.trigger_manual)
+    "config", "config_change" -> context.getString(R.string.trigger_config)
+    "schedule:poll" -> context.getString(R.string.trigger_poll)
+    "schedule:recovery" -> context.getString(R.string.trigger_recovery)
+    "schedule:enforcement" -> context.getString(R.string.trigger_enforcement)
     else -> trigger
 }
 
-fun formatNotificationDelivery(delivery: String): String = when {
-    delivery == "off" -> "已关闭"
-    delivery == "ready" -> "就绪"
-    delivery == "broadcast_sent" -> "已投递"
-    delivery.startsWith("broadcast_failed") -> "投递失败"
+fun formatNotificationDelivery(context: Context, delivery: String): String = when {
+    delivery == "off" -> context.getString(R.string.delivery_off)
+    delivery == "ready" -> context.getString(R.string.delivery_ready)
+    delivery == "broadcast_sent" -> context.getString(R.string.delivery_sent)
+    delivery.startsWith("broadcast_failed") -> context.getString(R.string.delivery_failed)
     else -> delivery
 }
 
-fun backendLabel(kind: BackendKind?): String = when (kind) {
+fun backendLabel(context: Context, kind: BackendKind?): String = when (kind) {
     BackendKind.ROOT -> "Root"
     BackendKind.SHIZUKU -> "Shizuku"
-    null -> "未连接"
+    null -> context.getString(R.string.state_disconnected)
 }
 
-fun countdown(targetMs: Long?, nowMs: Long): String {
+fun countdown(context: Context, targetMs: Long?, nowMs: Long): String {
     if (targetMs == null) return "—"
     val remaining = (targetMs - nowMs).coerceAtLeast(0) / 1000
     return when {
-        remaining < 1 -> "即将"
-        remaining < 60 -> "${remaining} 秒"
-        remaining < 3600 -> "${remaining / 60} 分 ${remaining % 60} 秒"
-        else -> "${remaining / 3600} 小时"
+        remaining < 1 -> context.getString(R.string.fmt_soon)
+        remaining < 60 -> context.getString(R.string.fmt_seconds, remaining)
+        remaining < 3600 -> context.getString(R.string.fmt_min_sec, remaining / 60, remaining % 60)
+        else -> context.getString(R.string.fmt_hours, remaining / 3600)
     }
 }

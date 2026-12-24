@@ -35,10 +35,23 @@ data class GithubRelease(
         get() = assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
 }
 
+enum class UpdateStatus {
+    OFF,
+    UP_TO_DATE,
+    UPDATE_AVAILABLE,
+    NO_RELEASES,
+    NO_CHANNEL_RELEASE,
+    RATE_LIMITED,
+    HTTP_ERROR,
+    ERROR,
+}
+
 data class UpdateInfo(
     val release: GithubRelease?,
     val newer: Boolean,
-    val message: String,
+    val status: UpdateStatus,
+    val httpCode: Int? = null,
+    val errorDetail: String? = null,
 )
 
 object UpdateChecker {
@@ -54,7 +67,7 @@ object UpdateChecker {
     suspend fun check(channel: UpdateChannel, currentVersion: String): UpdateInfo =
         withContext(Dispatchers.IO) {
             if (channel == UpdateChannel.OFF) {
-                return@withContext UpdateInfo(null, false, "更新检查已关闭")
+                return@withContext UpdateInfo(null, false, UpdateStatus.OFF)
             }
             val apiResult = runCatching { fetchFromApi(currentVersion) }
             val releases = apiResult.getOrNull()
@@ -63,24 +76,22 @@ object UpdateChecker {
             }
             val apiFailure = apiResult.exceptionOrNull()
             if (apiFailure is ApiStatusException && apiFailure.code == 404) {
-                return@withContext UpdateInfo(null, false, "GitHub 仓库尚未发布 Release")
+                return@withContext UpdateInfo(null, false, UpdateStatus.NO_RELEASES)
             }
-            // Fall back to public Atom feed when GitHub REST API is rate-limited (403/429) or unavailable.
             val atomResult = runCatching { fetchFromAtom(currentVersion) }
             val atomReleases = atomResult.getOrNull()
             if (atomReleases != null) {
                 return@withContext evaluateReleases(atomReleases, channel, currentVersion)
             }
             val error = apiFailure ?: atomResult.exceptionOrNull()
-            val message = when {
+            when {
                 error is ApiStatusException && (error.code == 403 || error.code == 429) ->
-                    "GitHub 请求受限，请稍后再试"
+                    UpdateInfo(null, false, UpdateStatus.RATE_LIMITED, httpCode = error.code)
                 error is ApiStatusException ->
-                    "检查更新失败：HTTP ${error.code}"
+                    UpdateInfo(null, false, UpdateStatus.HTTP_ERROR, httpCode = error.code)
                 else ->
-                    "检查更新失败：${error?.message ?: error?.javaClass?.simpleName ?: "未知错误"}"
+                    UpdateInfo(null, false, UpdateStatus.ERROR, errorDetail = error?.message ?: error?.javaClass?.simpleName)
             }
-            UpdateInfo(null, false, message)
         }
 
     private fun evaluateReleases(
@@ -97,13 +108,13 @@ object UpdateChecker {
         }
         val latest = candidates.firstOrNull()
         return if (latest == null) {
-            UpdateInfo(null, false, "该通道暂无可用 Release")
+            UpdateInfo(null, false, UpdateStatus.NO_CHANNEL_RELEASE)
         } else {
             val newer = isNewer(latest.tagName, currentVersion)
             UpdateInfo(
                 release = latest,
                 newer = newer,
-                message = if (newer) "发现新版本 ${latest.tagName}" else "已是最新版本（${latest.tagName}）",
+                status = if (newer) UpdateStatus.UPDATE_AVAILABLE else UpdateStatus.UP_TO_DATE,
             )
         }
     }

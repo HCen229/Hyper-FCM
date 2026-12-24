@@ -1,8 +1,10 @@
 package io.github.hcen229.hyperosfcmfix.core
 
+import android.content.Context
 import android.net.Uri
 import android.os.Build
 import io.github.hcen229.hyperosfcmfix.BuildConfig
+import io.github.hcen229.hyperosfcmfix.R
 import io.github.hcen229.hyperosfcmfix.ui.formatClock
 import io.github.hcen229.hyperosfcmfix.ui.formatDateTime
 
@@ -25,50 +27,60 @@ object FeedbackBuilder {
         }
     }
 
-    fun environmentSummary(state: UiState): String {
+    fun environmentSummary(context: Context, state: UiState): String {
         val status = state.status
-        val backend = when (state.activeBackend) {
-            BackendKind.ROOT -> "Root 原生守护"
-            BackendKind.SHIZUKU -> "Shizuku"
-            null -> "未连接（模式：${state.mode.label}）"
+        val modeLabel = when (state.mode) {
+            BackendMode.AUTO -> context.getString(R.string.backend_mode_auto)
+            BackendMode.ROOT -> context.getString(R.string.backend_mode_root)
+            BackendMode.SHIZUKU -> context.getString(R.string.backend_mode_shizuku)
         }
-        val enabledApps = status?.config?.enabledApps()?.size
+        val backend = when (state.activeBackend) {
+            BackendKind.ROOT -> context.getString(R.string.fb_backend_root)
+            BackendKind.SHIZUKU -> context.getString(R.string.fb_backend_shizuku)
+            null -> context.getString(R.string.fb_backend_disconnected, modeLabel)
+        }
+        val enabledApps = status?.config?.enabledApps()?.size ?: 0
         val lastOk = when (status?.lastOk) {
-            true -> "正常"
-            false -> "有失败"
-            null -> "未执行"
+            true -> context.getString(R.string.diag_last_ok_true)
+            false -> context.getString(R.string.diag_last_ok_false)
+            null -> context.getString(R.string.state_never_run)
         }
         return buildString {
-            appendLine("应用版本：HyperFCM ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-            appendLine("设备型号：${deviceLabel()}")
-            appendLine("系统版本：${osVersionLabel()}")
-            appendLine("后端状态：$backend")
+            appendLine(context.getString(R.string.fb_app_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE))
+            appendLine(context.getString(R.string.fb_device, deviceLabel()))
+            appendLine(context.getString(R.string.fb_os, osVersionLabel()))
+            appendLine(context.getString(R.string.fb_backend, backend))
             if (status != null) {
-                appendLine("保护状态：${if (status.config.enabled) "运行中" else "已暂停"}（已启用 ${enabledApps ?: 0} 个应用）")
-                appendLine("GMS / Aurogon：${tri(status.gmsPresent)} / ${tri(status.aurogonEffective)}")
-                appendLine("最近执行：$lastOk（${formatDateTime(status.lastRunMs)}）")
+                val guardState = if (status.config.enabled) {
+                    context.getString(R.string.fb_protection_running)
+                } else {
+                    context.getString(R.string.fb_protection_paused)
+                }
+                appendLine(context.getString(R.string.fb_protection, guardState, enabledApps))
+                appendLine(context.getString(R.string.fb_gms_aurogon, tri(context, status.gmsPresent), tri(context, status.aurogonEffective)))
+                appendLine(context.getString(R.string.fb_last_run, lastOk, formatDateTime(context, status.lastRunMs)))
                 if (!status.lastError.isNullOrBlank()) {
-                    appendLine("最近错误：${status.lastError}")
+                    appendLine(context.getString(R.string.fb_last_error, status.lastError))
                 }
             } else if (!state.connectionError.isNullOrBlank()) {
-                appendLine("连接错误：${state.connectionError}")
+                appendLine(context.getString(R.string.fb_conn_error, state.connectionError))
             }
         }.trimEnd()
     }
 
-    fun buildIssueUrl(state: UiState): String {
-        val env = environmentSummary(state)
+    fun buildIssueUrl(context: Context, state: UiState): String {
+        val env = environmentSummary(context, state)
         val body = buildString {
-            appendLine("## 问题描述")
-            appendLine("<!-- 请描述遇到的问题以及复现步骤 -->")
+            appendLine("## Problem Description / 问题描述")
+            appendLine("<!-- Describe the issue and steps to reproduce / 请描述遇到的问题以及复现步骤 -->")
             appendLine()
-            appendLine("## 设备与运行环境")
+            appendLine("## Environment / 设备与运行环境")
             appendLine("```")
             appendLine(env)
             appendLine("```")
             appendLine()
-            appendLine("## 补充日志（可选）")
-            appendLine("<!-- 如在应用内复制了诊断信息，可粘贴到此处 -->")
+            appendLine("## Logs (Optional) / 补充日志（可选）")
+            appendLine("<!-- Paste copied diagnostics here / 可粘贴在应用内复制的诊断信息 -->")
         }
         return Uri.parse("${UpdateChecker.REPO_URL}/issues/new")
             .buildUpon()
@@ -78,18 +90,18 @@ object FeedbackBuilder {
             .toString()
     }
 
-    fun buildDiagnosticClipboardText(state: UiState): String {
+    fun buildDiagnosticClipboardText(context: Context, state: UiState): String {
         val status = state.status
         return buildString {
-            appendLine(environmentSummary(state))
+            appendLine(environmentSummary(context, state))
             if (status != null && status.lastReport.isNotBlank()) {
                 appendLine()
-                appendLine("--- 最近报告 ---")
+                appendLine("--- Latest Report ---")
                 appendLine(status.lastReport)
             }
             if (state.logs.isNotEmpty()) {
                 appendLine()
-                appendLine("--- 最近日志 ---")
+                appendLine("--- Recent Logs ---")
                 state.logs.takeLast(80).forEach { entry ->
                     appendLine("${formatClock(entry.tsMs)} ${entry.level}/${entry.tag}: ${entry.message}")
                 }
@@ -97,10 +109,10 @@ object FeedbackBuilder {
         }.trimEnd().takeLast(120_000)
     }
 
-    private fun tri(value: Boolean?): String = when (value) {
-        true -> "正常"
-        false -> "否"
-        null -> "未确认"
+    private fun tri(context: Context, value: Boolean?): String = when (value) {
+        true -> context.getString(R.string.state_normal)
+        false -> context.getString(R.string.state_no)
+        null -> context.getString(R.string.state_unknown)
     }
 
     private fun systemProperty(key: String): String? = runCatching {

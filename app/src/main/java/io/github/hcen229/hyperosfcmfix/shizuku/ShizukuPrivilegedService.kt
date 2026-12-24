@@ -44,10 +44,14 @@ class ShizukuPrivilegedService : IPrivilegedService.Stub() {
             value
         }
         if (current != 0L) {
-            runCatching {
+            try {
                 nativeRequest(current, """{"id":0,"method":"shutdown","params":{"cleanup":false}}""")
+            } catch (_: Exception) {
             }
-            runCatching { nativeStop(current) }
+            try {
+                nativeStop(current)
+            } catch (_: Exception) {
+            }
         }
         exitProcess(0)
     }

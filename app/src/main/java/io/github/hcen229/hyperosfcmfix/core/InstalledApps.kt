@@ -18,6 +18,7 @@ data class InstalledFcmApp(
     val packageName: String,
     val label: String,
     val installed: Boolean,
+    val hasFcm: Boolean = true,
 )
 
 object AppIconCache {
@@ -66,32 +67,51 @@ object AppIconCache {
 }
 
 object InstalledApps {
-    suspend fun load(context: Context, savedPackages: Collection<String>): List<InstalledFcmApp> =
+    suspend fun load(
+        context: Context,
+        savedPackages: Collection<String>,
+        includeAllUserApps: Boolean = false,
+    ): List<InstalledFcmApp> =
         withContext(Dispatchers.IO) {
             val pm = context.packageManager
-            val discovered = pm.queryBroadcastReceivers(
+            val fcmPackages = mutableSetOf<String>()
+            fcmPackages += pm.queryBroadcastReceivers(
                 Intent("com.google.android.c2dm.intent.RECEIVE"),
                 PackageManager.MATCH_ALL,
-            ).mapNotNull { it.activityInfo?.packageName }.toMutableSet()
+            ).mapNotNull { it.activityInfo?.packageName }
+            fcmPackages += pm.queryIntentServices(
+                Intent("com.google.firebase.MESSAGING_EVENT"),
+                PackageManager.MATCH_ALL,
+            ).mapNotNull { it.serviceInfo?.packageName }
+
+            val discovered = fcmPackages.toMutableSet()
+            if (includeAllUserApps) {
+                val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                discovered += pm.queryIntentActivities(launcherIntent, PackageManager.MATCH_ALL)
+                    .mapNotNull { it.activityInfo?.packageName }
+            }
             discovered += savedPackages
             discovered -= context.packageName
             discovered -= "android"
             discovered.mapNotNull { packageName ->
                 runCatching {
                     val info = pm.getApplicationInfo(packageName, 0)
-                    if (info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0) {
+                    val isSystem = info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+                    if (isSystem && packageName !in savedPackages) {
                         return@mapNotNull null
                     }
                     InstalledFcmApp(
                         packageName = packageName,
                         label = pm.getApplicationLabel(info).toString(),
                         installed = true,
+                        hasFcm = packageName in fcmPackages,
                     )
                 }.getOrElse {
                     InstalledFcmApp(
                         packageName = packageName,
                         label = packageName,
                         installed = false,
+                        hasFcm = packageName in fcmPackages,
                     )
                 }
             }

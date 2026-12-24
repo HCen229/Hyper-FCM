@@ -42,10 +42,10 @@ object SystemNotifier {
         val manager = context.getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "保护状态提醒",
+            context.getString(R.string.notif_channel_name),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "后台保护失败、恢复或需要重新授权时提醒"
+            description = context.getString(R.string.notif_channel_desc)
             setShowBadge(false)
         }
         manager.createNotificationChannel(channel)
@@ -94,7 +94,10 @@ object SystemNotifier {
             putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL_ID)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(intent) }
+        try {
+            context.startActivity(intent)
+        } catch (_: Exception) {
+        }
     }
 }
 
@@ -105,8 +108,8 @@ class NotificationReceiver : BroadcastReceiver() {
         val expected = NotificationTokens.get(context)
         if (expected.isEmpty() || !constantTimeEquals(provided, expected)) return
         val event = intent.getStringExtra("event").orEmpty().ifBlank { "protection_failed" }
-        val title = intent.getStringExtra("title").orEmpty().ifBlank { "HyperFCM 状态" }
-        val body = intent.getStringExtra("body").orEmpty().ifBlank { "请打开应用查看诊断信息。" }
+        val title = intent.getStringExtra("title").orEmpty().ifBlank { context.getString(R.string.notif_default_title) }
+        val body = intent.getStringExtra("body").orEmpty().ifBlank { context.getString(R.string.notif_default_body) }
         SystemNotifier.post(context, event, title, body)
     }
 

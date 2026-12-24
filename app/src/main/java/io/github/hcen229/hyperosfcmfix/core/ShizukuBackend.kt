@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.IBinder
 import io.github.hcen229.hyperosfcmfix.BuildConfig
 import io.github.hcen229.hyperosfcmfix.IPrivilegedService
+import io.github.hcen229.hyperosfcmfix.R
 import io.github.hcen229.hyperosfcmfix.shizuku.ShizukuPrivilegedService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +42,9 @@ class ShizukuBackend(
 
         override fun onServiceDisconnected(name: ComponentName?) {
             service = null
-            waiter?.completeExceptionally(BackendFailure("shizuku_disconnected", "Shizuku UserService 已断开"))
+            waiter?.completeExceptionally(
+                BackendFailure("shizuku_disconnected", context.getString(R.string.err_shizuku_disconnected)),
+            )
         }
     }
 
@@ -67,22 +70,22 @@ class ShizukuBackend(
     }
 
     fun openManager() {
-        runCatching {
+        try {
             val intent = context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
             if (intent != null) context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
         }
     }
 
     override suspend fun ensureConnected(): BackendStatus {
         if (!binderAlive()) {
-            throw BackendFailure("shizuku_unavailable", "Shizuku 未运行，请先启动 Shizuku")
+            throw BackendFailure("shizuku_unavailable", context.getString(R.string.err_shizuku_start_first))
         }
         if (!permissionGranted()) {
-            throw BackendFailure("shizuku_permission_required", "尚未授予本应用 Shizuku 权限")
+            throw BackendFailure("shizuku_permission_required", context.getString(R.string.err_shizuku_no_permission))
         }
-        // Force a real round trip so a stale binder or missing native library is detected.
         val current = status()
-        runCatching { setEventToken(tokenProvider()) }
+        try { setEventToken(tokenProvider()) } catch (_: Exception) {}
         return current
     }
 
@@ -115,11 +118,17 @@ class ShizukuBackend(
                 lastError = error
                 service = null
                 if (attempt == 1) {
-                    throw BackendFailure("shizuku_call_failed", error.message ?: "Shizuku 调用失败")
+                    throw BackendFailure(
+                        "shizuku_call_failed",
+                        error.message ?: context.getString(R.string.err_shizuku_call_failed),
+                    )
                 }
             }
         }
-        throw BackendFailure("shizuku_call_failed", lastError?.message ?: "Shizuku 调用失败")
+        throw BackendFailure(
+            "shizuku_call_failed",
+            lastError?.message ?: context.getString(R.string.err_shizuku_call_failed),
+        )
     }
 
     private suspend fun connect(): IPrivilegedService {
@@ -132,10 +141,10 @@ class ShizukuBackend(
                 if (existing.asBinder().pingBinder()) return@withLock existing
             }
             if (!binderAlive()) {
-                throw BackendFailure("shizuku_unavailable", "Shizuku 未运行")
+                throw BackendFailure("shizuku_unavailable", context.getString(R.string.err_shizuku_not_running))
             }
             if (!permissionGranted()) {
-                throw BackendFailure("shizuku_permission_required", "尚未授予本应用 Shizuku 权限")
+                throw BackendFailure("shizuku_permission_required", context.getString(R.string.err_shizuku_no_permission))
             }
             val pending = CompletableDeferred<IPrivilegedService>()
             waiter = pending
@@ -147,7 +156,7 @@ class ShizukuBackend(
                 waiter = null
                 throw BackendFailure(
                     "shizuku_bind_failed",
-                    "绑定 Shizuku UserService 失败：${error.message ?: error.javaClass.simpleName}",
+                    context.getString(R.string.err_shizuku_bind_failed, error.message ?: error.javaClass.simpleName),
                 )
             }
             val result = try {
@@ -156,7 +165,7 @@ class ShizukuBackend(
                 waiter = null
                 throw BackendFailure(
                     "shizuku_bind_failed",
-                    "Shizuku UserService 未就绪：${error.message ?: error.javaClass.simpleName}",
+                    context.getString(R.string.err_shizuku_not_ready, error.message ?: error.javaClass.simpleName),
                 )
             }
             waiter = null
@@ -165,14 +174,16 @@ class ShizukuBackend(
     }
 
     override suspend fun shutdown(cleanup: Boolean) {
-        runCatching {
+        try {
             request("shutdown", buildJsonObject { put("cleanup", cleanup) }, 30_000)
+        } catch (_: Exception) {
         }
         service = null
-        runCatching {
+        try {
             withContext(Dispatchers.Main.immediate) {
                 Shizuku.unbindUserService(serviceArgs, connection, true)
             }
+        } catch (_: Exception) {
         }
     }
 

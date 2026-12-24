@@ -141,7 +141,7 @@ data class UsersPayload(
 )
 
 @Serializable
-data class ApiError(val code: String = "unknown", val message: String = "未知错误")
+data class ApiError(val code: String = "unknown", val message: String = "Unknown error")
 
 @Serializable
 data class RpcEnvelope(

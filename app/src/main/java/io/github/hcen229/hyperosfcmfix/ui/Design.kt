@@ -15,9 +15,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.hcen229.hyperosfcmfix.R
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
@@ -126,7 +128,7 @@ fun HfcConfirmDialog(
     confirmLabel: String,
     backdrop: Backdrop?,
     destructive: Boolean = false,
-    dismissLabel: String = "取消",
+    dismissLabel: String = stringResource(R.string.action_cancel),
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
@@ -167,7 +169,7 @@ fun HfcInfoDialog(
     title: String,
     message: String,
     backdrop: Backdrop?,
-    buttonLabel: String = "知道了",
+    buttonLabel: String = stringResource(R.string.action_ok),
     onDismiss: () -> Unit,
 ) {
     GlassDialog(

@@ -39,7 +39,7 @@ class DaemonClient(private val socketPath: String) {
             output.write('\n'.code)
             output.flush()
             val line = readLine(BufferedInputStream(socket.inputStream))
-                ?: throw RpcException("empty_response", "后端没有返回数据")
+                ?: throw RpcException("empty_response", "Empty response from backend")
             val envelope = AppJson.decodeFromString(RpcEnvelope.serializer(), line)
             if (!envelope.ok) {
                 val error = envelope.error ?: ApiError()
@@ -47,7 +47,10 @@ class DaemonClient(private val socketPath: String) {
             }
             envelope.result ?: JsonObject(emptyMap())
         } finally {
-            runCatching { socket.close() }
+            try {
+                socket.close()
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -62,7 +65,7 @@ class DaemonClient(private val socketPath: String) {
                 return buffer.toString(Charsets.UTF_8.name())
             }
             if (buffer.size() >= MAX_RESPONSE_BYTES) {
-                throw RpcException("response_too_large", "后端响应超过 2 MiB 上限")
+                throw RpcException("response_too_large", "Backend response exceeded 2 MiB limit")
             }
             buffer.write(byte)
         }

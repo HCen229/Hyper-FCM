@@ -3,8 +3,8 @@ package io.github.hcen229.hyperosfcmfix
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -15,10 +15,13 @@ class BootReceiver : BroadcastReceiver() {
         }
         val app = context.applicationContext as? FcmFixApplication ?: return
         val pending = goAsync()
-        app.controller.startBackground()
+        val job = app.controller.startBackground()
         app.controller.scope.launch {
-            delay(5_000)
-            pending.finish()
+            try {
+                withTimeoutOrNull(9_000L) { job.join() }
+            } finally {
+                pending.finish()
+            }
         }
     }
 }

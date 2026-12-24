@@ -8,7 +8,7 @@
 > Runs via a native Root daemon by default, with automatic fallback to Shizuku when Root is unavailable.
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL%203.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.1.1-informational)
+![Version](https://img.shields.io/badge/version-0.1.2-informational)
 ![Android](https://img.shields.io/badge/Android-13%2B-green)
 ![ABI](https://img.shields.io/badge/ABI-arm64--v8a-lightgrey)
 

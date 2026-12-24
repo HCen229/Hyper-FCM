@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
         Shizuku.removeBinderDeadListener(shizukuBinderDead)
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
         AppIconCache.clear()
+        app().controller.flushPendingChangesNow()
         val shouldExit = !isChangingConfigurations &&
             !suppressNextAutoExit &&
             !app().controller.suppressNextAutoExit &&
@@ -125,7 +126,7 @@ class MainActivity : ComponentActivity() {
             var waited = 0L
             while (!isStarted && waited < MAX_BUSY_WAIT_MS) {
                 val current = app().controller.state.value
-                if (!current.busy && !current.connecting) break
+                if (!current.busy && !current.connecting && !app().controller.hasPendingChanges) break
                 delay(200L)
                 waited += 200L
             }

@@ -18,8 +18,8 @@ android {
         // product requirement, so the fork targets Android 13+ devices.
         minSdk = 33
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.1.1"
+        versionCode = 5
+        versionName = "0.1.2"
         ndk {
             abiFilters += "arm64-v8a"
         }

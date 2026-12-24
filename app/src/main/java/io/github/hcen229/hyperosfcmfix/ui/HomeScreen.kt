@@ -2,7 +2,6 @@ package io.github.hcen229.hyperosfcmfix.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +22,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.hcen229.hyperosfcmfix.R
 import io.github.hcen229.hyperosfcmfix.core.AppController
 import io.github.hcen229.hyperosfcmfix.core.BackendMode
 import io.github.hcen229.hyperosfcmfix.core.UiState
@@ -61,9 +64,7 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val PollOptions = listOf("30 秒", "60 秒", "120 秒")
 private val PollValues = listOf(30L, 60L, 120L)
-private val EnforcementOptions = listOf("关闭", "每 15 分钟", "每 30 分钟", "每 60 分钟", "每 120 分钟")
 private val EnforcementValues = listOf(0L, 15L, 30L, 60L, 120L)
 
 private enum class BannerState { Working, Syncing, Paused, Error }
@@ -78,6 +79,7 @@ fun HomeScreen(
     onRequestNotificationPermission: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val scrollBehavior = MiuixScrollBehavior()
     val securityIcon = remember { MiuixIcons.Symbol.Security1.toImageVector() }
     val linkIcon = remember { MiuixIcons.Symbol.Link.toImageVector() }
@@ -85,6 +87,18 @@ fun HomeScreen(
     val appsIcon = remember { MiuixIcons.Symbol.GridView.toImageVector() }
     val playIcon = remember { MiuixIcons.Symbol.Play.toImageVector() }
     val logIcon = remember { MiuixIcons.Symbol.Log1.toImageVector() }
+    val pollOptions = listOf(
+        stringResource(R.string.home_poll_30s),
+        stringResource(R.string.home_poll_60s),
+        stringResource(R.string.home_poll_120s),
+    )
+    val enforcementOptions = listOf(
+        stringResource(R.string.home_enforcement_off),
+        stringResource(R.string.home_enforcement_15m),
+        stringResource(R.string.home_enforcement_30m),
+        stringResource(R.string.home_enforcement_60m),
+        stringResource(R.string.home_enforcement_120m),
+    )
 
     val status = state.status
     val config = status?.config
@@ -95,7 +109,7 @@ fun HomeScreen(
         containerColor = MiuixTheme.colorScheme.surface,
         topBar = {
             HfcTopAppBar(
-                title = "HyperFCM",
+                title = stringResource(R.string.app_name),
                 scrollBehavior = scrollBehavior,
                 backdrop = contentBackdrop,
             )
@@ -116,18 +130,18 @@ fun HomeScreen(
                 item(key = "connecting") {
                     StatusBannerCard(
                         bannerState = BannerState.Syncing,
-                        title = "正在连接后端",
-                        subtitle = "优先尝试 Root 原生守护，不可用时自动回退到 Shizuku",
-                        tag = "连接中",
+                        title = stringResource(R.string.home_banner_connecting_title),
+                        subtitle = stringResource(R.string.home_banner_connecting_sub),
+                        tag = stringResource(R.string.home_banner_connecting_tag),
                     )
                 }
             } else if (state.connectionError != null && status == null) {
                 item(key = "disconnected") {
                     StatusBannerCard(
                         bannerState = BannerState.Error,
-                        title = "未连接后端",
+                        title = stringResource(R.string.home_banner_disconnected_title),
                         subtitle = state.connectionError,
-                        tag = "需要授权",
+                        tag = stringResource(R.string.home_banner_disconnected_tag),
                     )
                     Spacer(Modifier.height(12.dp))
                     ConnectionActionsCard(state = state, controller = controller)
@@ -142,18 +156,18 @@ fun HomeScreen(
                         else -> BannerState.Working
                     }
                     val bannerTitle = when {
-                        state.connectionError != null -> "连接已断开"
-                        !config.enabled -> "已暂停"
-                        status.busy -> "正在应用策略"
-                        status.lastOk == false -> "执行存在异常"
-                        else -> "工作中"
+                        state.connectionError != null -> stringResource(R.string.home_banner_lost_title)
+                        !config.enabled -> stringResource(R.string.home_banner_paused_title)
+                        status.busy -> stringResource(R.string.home_banner_busy_title)
+                        status.lastOk == false -> stringResource(R.string.home_banner_error_title)
+                        else -> stringResource(R.string.home_banner_working_title)
                     }
                     val bannerSubtitle = when {
                         state.connectionError != null -> state.connectionError
-                        !config.enabled -> "已暂停维护 GMS 与受管应用的 FCM 规则"
-                        status.busy -> "正在同步系统白名单、停止标记与自启动状态"
-                        status.lastOk == false -> "最近一次执行有失败项，点击查看诊断详情"
-                        else -> "已保护 ${config.enabledApps().size} 个应用 · 后端 v${status.version}"
+                        !config.enabled -> stringResource(R.string.home_banner_paused_sub)
+                        status.busy -> stringResource(R.string.home_banner_busy_sub)
+                        status.lastOk == false -> stringResource(R.string.home_banner_error_sub)
+                        else -> stringResource(R.string.home_banner_working_sub, config.enabledApps().size, status.version)
                     }
                     val bannerTag = if (status.backend == "root") "ROOT" else "SHIZUKU"
                     StatusBannerCard(
@@ -174,7 +188,7 @@ fun HomeScreen(
 
                 item(key = "title_status") {
                     Spacer(Modifier.height(12.dp))
-                    SmallTitle("运行状态")
+                    SmallTitle(stringResource(R.string.home_section_status))
                 }
                 item(key = "overview") {
                     val now = System.currentTimeMillis()
@@ -185,12 +199,12 @@ fun HomeScreen(
                     ) {
                         StatusInfoRow(
                             icon = linkIcon,
-                            title = "GMS 推送服务",
-                            summary = "Google Play 服务长连接维护",
+                            title = stringResource(R.string.home_gms_title),
+                            summary = stringResource(R.string.home_gms_summary),
                             value = when (status.gmsPresent) {
-                                true -> "正常"
-                                false -> "未找到"
-                                null -> "待检测"
+                                true -> stringResource(R.string.state_normal)
+                                false -> stringResource(R.string.state_not_found)
+                                null -> stringResource(R.string.state_pending_check)
                             },
                             valueColor = when (status.gmsPresent) {
                                 true -> MiuixTheme.colorScheme.primary
@@ -200,12 +214,12 @@ fun HomeScreen(
                         )
                         StatusInfoRow(
                             icon = securityIcon,
-                            title = "Aurogon 规则",
-                            summary = "小米后台广播豁免规则",
+                            title = stringResource(R.string.home_aurogon_title),
+                            summary = stringResource(R.string.home_aurogon_summary),
                             value = when (status.aurogonEffective) {
-                                true -> "已生效"
-                                false -> "未生效"
-                                null -> "待同步"
+                                true -> stringResource(R.string.state_effective)
+                                false -> stringResource(R.string.state_ineffective)
+                                null -> stringResource(R.string.state_pending_sync)
                             },
                             valueColor = when (status.aurogonEffective) {
                                 true -> MiuixTheme.colorScheme.primary
@@ -213,22 +227,23 @@ fun HomeScreen(
                                 null -> MiuixTheme.colorScheme.onSurfaceVariantActions
                             },
                         )
+                        val triggerText = formatTrigger(context, status.lastRunTrigger)
                         StatusInfoRow(
                             icon = timerIcon,
-                            title = "上次执行",
+                            title = stringResource(R.string.home_last_run_title),
                             summary = if (config.enabled) {
-                                "${formatTrigger(status.lastRunTrigger)} · 下次检查 ${countdown(status.nextPollMs, now)}"
+                                stringResource(R.string.home_last_run_next, triggerText, countdown(context, status.nextPollMs, now))
                             } else {
-                                formatTrigger(status.lastRunTrigger)
+                                triggerText
                             },
-                            value = formatDateTime(status.lastRunMs),
+                            value = formatDateTime(context, status.lastRunMs),
                         )
                     }
                 }
 
                 item(key = "title_guard") {
                     Spacer(Modifier.height(12.dp))
-                    SmallTitle("守护选项")
+                    SmallTitle(stringResource(R.string.home_section_guard))
                 }
                 item(key = "card_guard") {
                     Card(
@@ -239,26 +254,24 @@ fun HomeScreen(
                         SwitchPreference(
                             checked = config.enabled,
                             onCheckedChange = controller::setProtectionEnabled,
-                            title = "后台守护",
-                            summary = if (config.enabled) {
-                                "持续维护 GMS 与受管应用的推送唤醒规则，防止后台被冻结导致收不到消息"
-                            } else {
-                                "已暂停并清理本应用接管的 Aurogon 规则；打开后恢复保护"
-                            },
+                            title = stringResource(R.string.home_guard_title),
+                            summary = stringResource(
+                                if (config.enabled) R.string.home_guard_summary_on else R.string.home_guard_summary_off,
+                            ),
                             enabled = !locked,
                         )
                         SwitchPreference(
                             checked = config.fcmReconnectEnabled,
                             onCheckedChange = controller::setReconnectEnabled,
-                            title = "FCM 断线重连",
-                            summary = "轮询检测到 Google Play 服务断开 FCM 长连接时，自动触发重新连接",
+                            title = stringResource(R.string.home_reconnect_title),
+                            summary = stringResource(R.string.home_reconnect_summary),
                             enabled = !locked && config.enabled,
                         )
                         SwitchPreference(
                             checked = config.nighttimeProtectionEnabled,
                             onCheckedChange = controller::setNighttimeEnabled,
-                            title = "HyperOS 4 夜间保护",
-                            summary = "实验性功能：临时维护夜间预下载豁免以减少夜间断连，可能增加待机耗电",
+                            title = stringResource(R.string.home_nighttime_title),
+                            summary = stringResource(R.string.home_nighttime_summary),
                             enabled = !locked && config.enabled,
                         )
                         SwitchPreference(
@@ -267,8 +280,8 @@ fun HomeScreen(
                                 if (enabled) onRequestNotificationPermission()
                                 controller.setNotificationsEnabled(enabled)
                             },
-                            title = "保护状态通知",
-                            summary = "仅在执行失败、自动恢复或需要重新授权时发送系统通知",
+                            title = stringResource(R.string.home_notify_title),
+                            summary = stringResource(R.string.home_notify_summary),
                             enabled = !locked && config.enabled,
                         )
                     }
@@ -276,7 +289,7 @@ fun HomeScreen(
 
                 item(key = "title_schedule") {
                     Spacer(Modifier.height(12.dp))
-                    SmallTitle("执行周期")
+                    SmallTitle(stringResource(R.string.home_section_schedule))
                 }
                 item(key = "card_schedule") {
                     Card(
@@ -285,9 +298,9 @@ fun HomeScreen(
                             .padding(horizontal = HfcCardHorizontalPadding),
                     ) {
                         GlassDropdownPreference(
-                            title = "状态轮询间隔",
-                            summary = "检查 GMS 连接的频率，推荐 30 秒",
-                            items = PollOptions,
+                            title = stringResource(R.string.home_poll_title),
+                            summary = stringResource(R.string.home_poll_summary),
+                            items = pollOptions,
                             selectedIndex = PollValues.indexOf(config.pollIntervalSecs).coerceAtLeast(0),
                             backdrop = contentBackdrop,
                             enabled = !locked && config.enabled,
@@ -296,9 +309,9 @@ fun HomeScreen(
                             },
                         )
                         GlassDropdownPreference(
-                            title = "完整策略执行周期",
-                            summary = "定期重新校验规则；关闭后保留 15 分钟恢复",
-                            items = EnforcementOptions,
+                            title = stringResource(R.string.home_enforcement_title),
+                            summary = stringResource(R.string.home_enforcement_summary),
+                            items = enforcementOptions,
                             selectedIndex = when (config.intervalMinutes) {
                                 0L -> 0
                                 15L -> 1
@@ -317,7 +330,7 @@ fun HomeScreen(
 
                 item(key = "title_actions") {
                     Spacer(Modifier.height(12.dp))
-                    SmallTitle("操作")
+                    SmallTitle(stringResource(R.string.home_section_actions))
                 }
                 item(key = "card_actions") {
                     Card(
@@ -326,21 +339,21 @@ fun HomeScreen(
                             .padding(horizontal = HfcCardHorizontalPadding),
                     ) {
                         ArrowPreference(
-                            title = "管理 FCM 应用",
-                            summary = "配置应用的推送唤醒规则",
+                            title = stringResource(R.string.home_manage_apps_title),
+                            summary = stringResource(R.string.home_manage_apps_summary),
                             startAction = { LeadingIcon(appsIcon, MiuixTheme.colorScheme.onSurface) },
                             onClick = onOpenApps,
                             endActions = {
                                 Text(
-                                    text = "${config.enabledApps().size} 个已启用",
+                                    text = stringResource(R.string.home_manage_apps_count, config.enabledApps().size),
                                     style = MiuixTheme.textStyles.body2,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantActions,
                                 )
                             },
                         )
                         BasicComponent(
-                            title = "立即重新应用",
-                            summary = "手动重新同步一次白名单与自启动规则",
+                            title = stringResource(R.string.home_apply_now_title),
+                            summary = stringResource(R.string.home_apply_now_summary),
                             startAction = {
                                 LeadingIcon(
                                     playIcon,
@@ -352,8 +365,8 @@ fun HomeScreen(
                             onClick = controller::applyNow,
                         )
                         ArrowPreference(
-                            title = "诊断与日志",
-                            summary = "查看执行报告、后端状态与日志",
+                            title = stringResource(R.string.home_diagnostics_title),
+                            summary = stringResource(R.string.home_diagnostics_summary),
                             startAction = { LeadingIcon(logIcon, MiuixTheme.colorScheme.onSurface) },
                             onClick = onOpenDiagnostics,
                         )
@@ -372,7 +385,7 @@ private fun StatusBannerCard(
     tag: String,
     onClick: (() -> Unit)? = null,
 ) {
-    val dark = isSystemInDarkTheme()
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val (bg, accent) = when (bannerState) {
         BannerState.Working -> if (dark) {
             Color(0xFF173021) to Color(0xFF5AD27E)
@@ -539,7 +552,7 @@ private fun ConnectionActionsCard(
                 modifier = Modifier.weight(1f),
             ) {
                 Text(
-                    text = "重新连接",
+                    text = stringResource(R.string.action_reconnect),
                     style = MiuixTheme.textStyles.button,
                     color = if (!state.connecting && !state.busy) {
                         MiuixTheme.colorScheme.onPrimary
@@ -555,7 +568,7 @@ private fun ConnectionActionsCard(
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(
-                        text = if (state.shizukuRunning) "授权 Shizuku" else "打开 Shizuku",
+                        text = stringResource(if (state.shizukuRunning) R.string.home_grant_shizuku else R.string.home_open_shizuku),
                         style = MiuixTheme.textStyles.button,
                     )
                 }

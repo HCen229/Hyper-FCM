@@ -1,8 +1,14 @@
 package io.github.hcen229.hyperosfcmfix.ui
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
+import android.view.WindowInsetsController
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,6 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,6 +52,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.hcen229.hyperosfcmfix.R
 import io.github.hcen229.hyperosfcmfix.core.AppController
 import io.github.hcen229.hyperosfcmfix.core.GithubRelease
 import io.github.hcen229.hyperosfcmfix.core.ThemeMode
@@ -108,6 +117,31 @@ fun HfcApp(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
+    val view = LocalView.current
+    LaunchedEffect(effectiveDark, view) {
+        val activity = view.context.findActivity() ?: return@LaunchedEffect
+        val transparent = android.graphics.Color.TRANSPARENT
+        activity.enableEdgeToEdge(
+            statusBarStyle = if (effectiveDark) {
+                SystemBarStyle.dark(transparent)
+            } else {
+                SystemBarStyle.light(transparent, transparent)
+            },
+            navigationBarStyle = if (effectiveDark) {
+                SystemBarStyle.dark(transparent)
+            } else {
+                SystemBarStyle.light(transparent, transparent)
+            },
+        )
+        activity.window.isStatusBarContrastEnforced = false
+        activity.window.isNavigationBarContrastEnforced = false
+        val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        activity.window.insetsController?.setSystemBarsAppearance(
+            if (effectiveDark) 0 else mask,
+            mask,
+        )
+    }
     val themeController = remember(colorSchemeMode, effectiveDark) {
         ThemeController(
             colorSchemeMode = colorSchemeMode,
@@ -164,12 +198,16 @@ private fun HfcContent(
     val appsIcon = remember { MiuixIcons.Symbol.GridView.toImageVector() }
     val diagnosticsIcon = remember { MiuixIcons.Symbol.Log1.toImageVector() }
     val settingsIcon = remember { MiuixIcons.Symbol.Settings.toImageVector() }
-    val tabs = remember(homeIcon, appsIcon, diagnosticsIcon, settingsIcon) {
+    val homeLabel = stringResource(R.string.tab_home)
+    val appsLabel = stringResource(R.string.tab_apps)
+    val diagLabel = stringResource(R.string.tab_diagnostics)
+    val settingsLabel = stringResource(R.string.tab_settings)
+    val tabs = remember(homeIcon, appsIcon, diagnosticsIcon, settingsIcon, homeLabel, appsLabel, diagLabel, settingsLabel) {
         listOf(
-            GlassNavigationItem(homeIcon, "首页"),
-            GlassNavigationItem(appsIcon, "应用"),
-            GlassNavigationItem(diagnosticsIcon, "诊断"),
-            GlassNavigationItem(settingsIcon, "设置"),
+            GlassNavigationItem(homeIcon, homeLabel),
+            GlassNavigationItem(appsIcon, appsLabel),
+            GlassNavigationItem(diagnosticsIcon, diagLabel),
+            GlassNavigationItem(settingsIcon, settingsLabel),
         )
     }
 
@@ -223,6 +261,7 @@ private fun HfcContent(
                             state = state,
                             controller = controller,
                             contentBackdrop = currentBackdrop,
+                            isActive = tab == TAB_DIAGNOSTICS,
                         )
                         else -> SettingsScreen(
                             state = state,
@@ -291,9 +330,10 @@ private fun UpdateAvailableBottomSheet(
     onExternalOpen: () -> Unit,
 ) {
     val context = LocalContext.current
-    val notes = remember(release?.body) {
+    val emptyNotes = stringResource(R.string.sheet_update_empty_notes)
+    val notes = remember(release?.body, emptyNotes) {
         UpdateChecker.formatReleaseNotes(release?.body.orEmpty())
-            .ifBlank { "该版本未提供更新日志。" }
+            .ifBlank { emptyNotes }
     }
     GlassBottomSheet(
         show = release != null,
@@ -301,7 +341,7 @@ private fun UpdateAvailableBottomSheet(
         backdrop = backdrop,
         progressiveBlur = isRuntimeShaderSupported(),
         insideMargin = DpSize(0.dp, 0.dp),
-        title = "发现新版本 ${release?.tagName.orEmpty()}",
+        title = stringResource(R.string.sheet_update_title, release?.tagName.orEmpty()),
     ) { sheetPadding ->
         if (release != null) {
             Column(
@@ -316,12 +356,17 @@ private fun UpdateAvailableBottomSheet(
                         .padding(horizontal = HfcCardHorizontalPadding),
                     insideMargin = PaddingValues(16.dp),
                 ) {
+                    val publishedLabel = if (release.publishedAt.isNotBlank()) {
+                        stringResource(R.string.sheet_update_published, release.publishedAt.take(10))
+                    } else {
+                        ""
+                    }
                     val meta = buildList {
                         if (release.name.isNotBlank() && release.name != release.tagName) {
                             add(release.name)
                         }
-                        if (release.publishedAt.isNotBlank()) {
-                            add("发布于 ${release.publishedAt.take(10)}")
+                        if (publishedLabel.isNotBlank()) {
+                            add(publishedLabel)
                         }
                     }.joinToString(" · ")
                     if (meta.isNotBlank()) {
@@ -352,7 +397,7 @@ private fun UpdateAvailableBottomSheet(
                         onClick = { onIgnore(release.tagName) },
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text("忽略此版本", style = MiuixTheme.textStyles.button)
+                        Text(stringResource(R.string.action_ignore_version), style = MiuixTheme.textStyles.button)
                     }
                     Button(
                         onClick = {
@@ -369,7 +414,7 @@ private fun UpdateAvailableBottomSheet(
                         colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
                         Text(
-                            text = "更新",
+                            text = stringResource(R.string.action_update),
                             style = MiuixTheme.textStyles.button,
                             color = MiuixTheme.colorScheme.onPrimary,
                         )
@@ -379,3 +424,10 @@ private fun UpdateAvailableBottomSheet(
         }
     }
 }
+
+private tailrec fun Context.findActivity(): ComponentActivity? = when (this) {
+    is ComponentActivity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+

@@ -3,9 +3,12 @@ package io.github.hcen229.hyperosfcmfix.core
 import android.content.Context
 import io.github.hcen229.hyperosfcmfix.BuildConfig
 import io.github.hcen229.hyperosfcmfix.FcmFixApplication
+import io.github.hcen229.hyperosfcmfix.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +39,7 @@ data class UiState(
     val shizukuPermission: Boolean = false,
     val apps: List<InstalledFcmApp>? = null,
     val loadingApps: Boolean = false,
+    val showAllApps: Boolean = false,
     val users: List<AndroidUserSelection> = emptyList(),
     val logs: List<LogEntry> = emptyList(),
     val logsLoading: Boolean = false,
@@ -77,11 +81,15 @@ class AppController(private val app: FcmFixApplication) {
     private val rootBackend = RootBackend(app) { notifyToken }
     private val shizukuBackend = ShizukuBackend(app) { notifyToken }
     private val connectMutex = Mutex()
+    private val configMutex = Mutex()
     private val interactiveStarted = AtomicBoolean(false)
     private val backgroundStarted = AtomicBoolean(false)
+    private var backgroundJob: Job? = null
     private var activeBackend: PrivilegedBackend? = null
     private var lastAttemptedKind: BackendKind? = null
     private var lastCachedConfig: GuardConfig? = null
+    private val pendingAppToggles = LinkedHashMap<String, Boolean>()
+    private var toggleFlushJob: Job? = null
     @Volatile var suppressNextAutoExit: Boolean = false
 
     init {
@@ -100,13 +108,17 @@ class AppController(private val app: FcmFixApplication) {
         }
     }
 
-    fun startBackground() {
-        if (!backgroundStarted.compareAndSet(false, true)) return
-        scope.launch {
+    fun startBackground(): Job {
+        if (!backgroundStarted.compareAndSet(false, true)) {
+            return backgroundJob ?: Job().apply { complete() }
+        }
+        val job = scope.launch {
             refreshPlatform()
             if (_state.value.mode == BackendMode.SHIZUKU) return@launch
             connectCurrent(snapshot = null, applySnapshot = false)
         }
+        backgroundJob = job
+        return job
     }
 
     private fun snack(message: String) {
@@ -131,17 +143,36 @@ class AppController(private val app: FcmFixApplication) {
         scope.launch { refreshPlatform() }
     }
 
+    private fun str(resId: Int, vararg args: Any): String = app.getString(resId, *args)
+
+    fun formatUpdateMessage(info: UpdateInfo): String = when (info.status) {
+        UpdateStatus.OFF -> str(R.string.update_status_off)
+        UpdateStatus.NO_RELEASES -> str(R.string.update_status_no_releases)
+        UpdateStatus.NO_CHANNEL_RELEASE -> str(R.string.update_status_no_channel)
+        UpdateStatus.RATE_LIMITED -> str(R.string.update_status_rate_limited)
+        UpdateStatus.HTTP_ERROR -> str(R.string.update_status_http_error, info.httpCode ?: 0)
+        UpdateStatus.ERROR -> str(R.string.update_status_error, info.errorDetail ?: str(R.string.state_unknown))
+        UpdateStatus.UPDATE_AVAILABLE -> str(R.string.update_status_new, info.release?.tagName.orEmpty())
+        UpdateStatus.UP_TO_DATE -> str(R.string.update_status_latest, info.release?.tagName.orEmpty())
+    }
+
+    private fun modeLabel(mode: BackendMode): String = when (mode) {
+        BackendMode.AUTO -> str(R.string.backend_mode_auto)
+        BackendMode.ROOT -> str(R.string.backend_mode_root)
+        BackendMode.SHIZUKU -> str(R.string.backend_mode_shizuku)
+    }
+
     fun requestShizukuPermission() {
         refreshPlatformPublic()
         if (!_state.value.shizukuRunning) {
             suppressNextAutoExit = true
             shizukuBackend.openManager()
-            snack("请先启动 Shizuku，再返回授权")
+            snack(str(R.string.msg_start_shizuku_first))
             return
         }
         suppressNextAutoExit = true
         shizukuBackend.requestPermission()
-        snack("请在 Shizuku 弹窗中允许本应用")
+        snack(str(R.string.msg_allow_shizuku_prompt))
     }
 
     fun openShizukuManager() {
@@ -155,7 +186,7 @@ class AppController(private val app: FcmFixApplication) {
 
     suspend fun onShizukuPermissionResult(granted: Boolean) {
         refreshPlatform()
-        snack(if (granted) "已获得 Shizuku 权限" else "Shizuku 权限未授予")
+        snack(str(if (granted) R.string.msg_shizuku_granted else R.string.msg_shizuku_denied))
         if (granted && _state.value.mode != BackendMode.ROOT) reconnect()
     }
 
@@ -200,16 +231,16 @@ class AppController(private val app: FcmFixApplication) {
                     }
                     val shizukuError = when {
                         !_state.value.shizukuInstalled ->
-                            BackendFailure("shizuku_unavailable", "未安装 Shizuku")
+                            BackendFailure("shizuku_unavailable", str(R.string.err_shizuku_not_installed))
                         !_state.value.shizukuRunning ->
-                            BackendFailure("shizuku_unavailable", "Shizuku 未运行")
+                            BackendFailure("shizuku_unavailable", str(R.string.err_shizuku_not_running))
                         else ->
-                            BackendFailure("shizuku_permission_required", "尚未授予本应用 Shizuku 权限")
+                            BackendFailure("shizuku_permission_required", str(R.string.err_shizuku_no_permission))
                     }
                     errors += shizukuError
                     if (mode == BackendMode.SHIZUKU) throw shizukuError
                 }
-                val primary = errors.firstOrNull() ?: BackendFailure("backend_unavailable", "没有可用的后端")
+                val primary = errors.firstOrNull() ?: BackendFailure("backend_unavailable", str(R.string.err_no_backend))
                 val detail = if (errors.size > 1) {
                     errors.joinToString("\n") { "${it.message}" }
                 } else {
@@ -248,7 +279,7 @@ class AppController(private val app: FcmFixApplication) {
         applySnapshot: Boolean,
     ) {
         var backendStatus = backend.ensureConnected()
-        runCatching { backend.setEventToken(notifyToken) }
+        try { backend.setEventToken(notifyToken) } catch (_: Exception) {}
         if (snapshot != null && applySnapshot) {
             backendStatus = backend.replaceConfig(snapshot, backendStatus.generation, apply = true)
         }
@@ -273,7 +304,7 @@ class AppController(private val app: FcmFixApplication) {
     fun selectMode(mode: BackendMode) {
         if (_state.value.connecting || _state.value.busy) return
         if (mode == _state.value.mode && activeBackend != null) {
-            snack("当前已是 ${mode.label}")
+            snack(str(R.string.msg_already_mode, modeLabel(mode)))
             return
         }
         scope.launch {
@@ -283,7 +314,7 @@ class AppController(private val app: FcmFixApplication) {
                 val oldBackend = activeBackend
                 val snapshot = _state.value.status?.config ?: cachedConfig()
                 if (oldBackend != null) {
-                    runCatching { oldBackend.shutdown(cleanup = false) }
+                    try { oldBackend.shutdown(cleanup = false) } catch (_: Exception) {}
                     activeBackend = null
                 }
                 prefs.edit().putString(KEY_BACKEND_MODE, mode.storage).apply()
@@ -317,9 +348,9 @@ class AppController(private val app: FcmFixApplication) {
                     return
                 }
                 val failure = when {
-                    !_state.value.shizukuInstalled -> BackendFailure("shizuku_unavailable", "未安装 Shizuku")
-                    !_state.value.shizukuRunning -> BackendFailure("shizuku_unavailable", "Shizuku 未运行")
-                    else -> BackendFailure("shizuku_permission_required", "尚未授予本应用 Shizuku 权限")
+                    !_state.value.shizukuInstalled -> BackendFailure("shizuku_unavailable", str(R.string.err_shizuku_not_installed))
+                    !_state.value.shizukuRunning -> BackendFailure("shizuku_unavailable", str(R.string.err_shizuku_not_running))
+                    else -> BackendFailure("shizuku_permission_required", str(R.string.err_shizuku_no_permission))
                 }
                 errors += failure
                 throw failure
@@ -350,11 +381,12 @@ class AppController(private val app: FcmFixApplication) {
     }
 
     fun refreshStatus() {
-        if (_state.value.connecting || _state.value.busy) return
+        if (_state.value.connecting || _state.value.busy || pendingAppToggles.isNotEmpty()) return
         val backend = activeBackend ?: return
         scope.launch {
             try {
                 val status = backend.status()
+                if (pendingAppToggles.isNotEmpty()) return@launch
                 cacheConfig(status.config)
                 _state.update { it.copy(status = status, activeBackend = backend.kind) }
             } catch (error: Exception) {
@@ -362,7 +394,7 @@ class AppController(private val app: FcmFixApplication) {
                 _state.update {
                     it.copy(
                         activeBackend = null,
-                        connectionError = error.message ?: "与 ${backend.kind.label} 后端的连接已断开",
+                        connectionError = error.message ?: str(R.string.err_backend_disconnected, backend.kind.label),
                         connectionCode = (error as? BackendFailure)?.code ?: "backend_disconnected",
                     )
                 }
@@ -376,58 +408,76 @@ class AppController(private val app: FcmFixApplication) {
     ) {
         if (_state.value.busy || _state.value.connecting) return
         val backend = activeBackend
-        val current = _state.value.status
-        if (backend == null || current == null) {
-            snack("后端未连接，无法修改配置")
+        if (backend == null || _state.value.status == null) {
+            snack(str(R.string.msg_cannot_modify_disconnected))
             return
         }
+        toggleFlushJob?.cancel()
+        toggleFlushJob = null
+        val pendingSnapshot = LinkedHashMap(pendingAppToggles)
+        pendingAppToggles.clear()
         scope.launch {
-            _state.update { it.copy(busy = true) }
-            try {
-                val nextConfig = transform(current.config)
-                var result = backend.replaceConfig(nextConfig, current.generation, apply = true)
-                cacheConfig(result.config)
-                _state.update {
-                    it.copy(
-                        busy = false,
-                        status = result,
-                        activeBackend = backend.kind,
-                        connectionError = null,
-                        connectionCode = null,
-                    )
-                }
-                if (successMessage != null) snack(successMessage)
-                refreshUsersInternal()
-                refreshLogsInternal()
-            } catch (failure: BackendFailure) {
-                _state.update { it.copy(busy = false) }
-                if (failure.code == "generation_conflict") {
-                    snack("配置已在其他位置更新，已刷新最新状态")
-                    refreshStatus()
-                } else if (failure.code in CONNECTION_ERROR_CODES) {
-                    activeBackend = null
+            configMutex.withLock {
+                val current = _state.value.status ?: return@withLock
+                _state.update { it.copy(busy = true) }
+                try {
+                    val baseConfig = applyPendingToggles(current.config, pendingSnapshot)
+                    val nextConfig = transform(baseConfig)
+                    val result = backend.replaceConfig(nextConfig, current.generation, apply = true)
+                    cacheConfig(result.config)
                     _state.update {
                         it.copy(
-                            activeBackend = null,
-                            connectionError = failure.message,
-                            connectionCode = failure.code,
+                            busy = false,
+                            status = result,
+                            activeBackend = backend.kind,
+                            connectionError = null,
+                            connectionCode = null,
                         )
                     }
-                } else {
-                    snack(failure.message)
+                    if (successMessage != null) snack(successMessage)
+                } catch (failure: BackendFailure) {
+                    _state.update { it.copy(busy = false) }
+                    if (failure.code == "generation_conflict") {
+                        snack(str(R.string.msg_config_conflict))
+                        refreshStatus()
+                    } else if (failure.code in CONNECTION_ERROR_CODES) {
+                        activeBackend = null
+                        _state.update {
+                            it.copy(
+                                activeBackend = null,
+                                connectionError = failure.message,
+                                connectionCode = failure.code,
+                            )
+                        }
+                    } else {
+                        snack(failure.message)
+                    }
+                } catch (error: Exception) {
+                    _state.update { it.copy(busy = false) }
+                    snack(error.message ?: str(R.string.msg_config_failed))
                 }
-            } catch (error: Exception) {
-                _state.update { it.copy(busy = false) }
-                snack(error.message ?: "配置提交失败")
             }
         }
+    }
+
+    private fun applyPendingToggles(
+        config: GuardConfig,
+        toggles: Map<String, Boolean>,
+    ): GuardConfig {
+        var result = config
+        toggles.forEach { (packageName, enabled) ->
+            val existing = result.apps[packageName]
+            val base = existing ?: AppPolicy.defaultFor(packageName)
+            result = result.withPolicy(base.withAppEnabled(enabled, initializeDefaults = existing == null))
+        }
+        return result
     }
 
     fun applyNow() {
         if (_state.value.busy || _state.value.connecting) return
         val backend = activeBackend
         if (backend == null) {
-            snack("后端未连接")
+            snack(str(R.string.msg_backend_not_connected))
             return
         }
         scope.launch {
@@ -436,21 +486,21 @@ class AppController(private val app: FcmFixApplication) {
                 val result = backend.applyNow()
                 cacheConfig(result.config)
                 _state.update { it.copy(busy = false, status = result) }
-                snack(if (result.lastOk == true) "保护策略已重新应用" else "已执行，部分操作失败，请查看诊断")
+                snack(str(if (result.lastOk == true) R.string.msg_apply_ok else R.string.msg_apply_partial))
                 refreshLogsInternal()
             } catch (failure: BackendFailure) {
                 _state.update { it.copy(busy = false) }
                 snack(failure.message)
             } catch (error: Exception) {
                 _state.update { it.copy(busy = false) }
-                snack(error.message ?: "执行失败")
+                snack(error.message ?: str(R.string.msg_apply_failed))
             }
         }
     }
 
     fun setProtectionEnabled(enabled: Boolean) {
         mutateConfig(
-            successMessage = if (enabled) "保护已启用" else "保护已停用，受管策略已清理",
+            successMessage = str(if (enabled) R.string.msg_protection_enabled else R.string.msg_protection_disabled),
         ) { config -> config.copy(enabled = enabled) }
     }
 
@@ -496,7 +546,7 @@ class AppController(private val app: FcmFixApplication) {
     fun ignoreUpdateVersion(tagName: String) {
         prefs.edit().putString(KEY_IGNORED_UPDATE_TAG, tagName).apply()
         _state.update { it.copy(ignoredUpdateTag = tagName, pendingUpdateRelease = null) }
-        snack("已忽略 $tagName")
+        snack(str(R.string.msg_ignored_version, tagName))
     }
 
     fun setMonetEnabled(enabled: Boolean) {
@@ -518,7 +568,7 @@ class AppController(private val app: FcmFixApplication) {
         if (_state.value.updateChecking) return
         val channel = _state.value.updateChannel
         if (channel == UpdateChannel.OFF) {
-            if (!silent) snack("更新通道已关闭")
+            if (!silent) snack(str(R.string.msg_update_channel_off))
             return
         }
         scope.launch {
@@ -534,7 +584,7 @@ class AppController(private val app: FcmFixApplication) {
                     pendingUpdateRelease = if (shouldPopSheet) info.release else it.pendingUpdateRelease,
                 )
             }
-            if (!silent && !shouldPopSheet) snack(info.message)
+            if (!silent && !shouldPopSheet) snack(formatUpdateMessage(info))
         }
     }
 
@@ -551,11 +601,82 @@ class AppController(private val app: FcmFixApplication) {
         }
     }
 
+    val hasPendingChanges: Boolean
+        get() = pendingAppToggles.isNotEmpty()
+
+    fun flushPendingChangesNow() {
+        if (pendingAppToggles.isEmpty()) return
+        toggleFlushJob?.cancel()
+        toggleFlushJob = scope.launch { flushPendingAppToggles() }
+    }
+
     fun setAppEnabled(packageName: String, enabled: Boolean) {
-        mutateConfig { config ->
-            val existing = config.apps[packageName]
-            val base = existing ?: AppPolicy.defaultFor(packageName)
-            config.withPolicy(base.withAppEnabled(enabled, initializeDefaults = existing == null))
+        if (_state.value.connecting) return
+        val backend = activeBackend
+        val currentStatus = _state.value.status
+        if (backend == null || currentStatus == null) {
+            snack(str(R.string.msg_cannot_modify_disconnected))
+            return
+        }
+        pendingAppToggles[packageName] = enabled
+        val optimisticConfig = applyPendingToggles(currentStatus.config, mapOf(packageName to enabled))
+        _state.update { st ->
+            val current = st.status ?: return@update st
+            st.copy(status = current.copy(config = optimisticConfig))
+        }
+        toggleFlushJob?.cancel()
+        toggleFlushJob = scope.launch {
+            delay(TOGGLE_DEBOUNCE_MS)
+            flushPendingAppToggles()
+        }
+    }
+
+    private suspend fun flushPendingAppToggles() {
+        configMutex.withLock {
+            val batch = LinkedHashMap(pendingAppToggles)
+            if (batch.isEmpty()) return@withLock
+            pendingAppToggles.clear()
+            val backend = activeBackend ?: return@withLock
+            _state.update { it.copy(busy = true) }
+            try {
+                val latest = backend.status()
+                val nextConfig = applyPendingToggles(latest.config, batch)
+                val result = backend.replaceConfig(nextConfig, latest.generation, apply = true)
+                cacheConfig(result.config)
+                val mergedConfig = if (pendingAppToggles.isNotEmpty()) {
+                    applyPendingToggles(result.config, pendingAppToggles)
+                } else {
+                    result.config
+                }
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        status = result.copy(config = mergedConfig),
+                        activeBackend = backend.kind,
+                        connectionError = null,
+                        connectionCode = null,
+                    )
+                }
+            } catch (failure: BackendFailure) {
+                _state.update { it.copy(busy = false) }
+                if (failure.code in CONNECTION_ERROR_CODES) {
+                    activeBackend = null
+                    _state.update {
+                        it.copy(
+                            activeBackend = null,
+                            connectionError = failure.message,
+                            connectionCode = failure.code,
+                        )
+                    }
+                } else {
+                    snack(failure.message)
+                    refreshStatus()
+                }
+            } catch (error: Exception) {
+                _state.update { it.copy(busy = false) }
+                snack(error.message ?: str(R.string.msg_config_failed))
+                refreshStatus()
+            }
         }
     }
 
@@ -571,13 +692,22 @@ class AppController(private val app: FcmFixApplication) {
         }
     }
 
-    fun loadApps() {
-        if (_state.value.loadingApps) return
+    fun setShowAllApps(showAll: Boolean) {
+        if (_state.value.showAllApps == showAll) return
+        _state.update { it.copy(showAllApps = showAll) }
+        loadApps(force = true)
+    }
+
+    fun loadApps(force: Boolean = false) {
+        if (_state.value.loadingApps && !force) return
+        val includeAll = _state.value.showAllApps
         scope.launch {
             _state.update { it.copy(loadingApps = true) }
             val saved = (_state.value.status?.config?.apps?.keys ?: emptySet()) + AppPolicy.TELEGRAM
-            val apps = runCatching { InstalledApps.load(app, saved) }.getOrDefault(emptyList())
-            _state.update { it.copy(loadingApps = false, apps = apps) }
+            val apps = runCatching { InstalledApps.load(app, saved, includeAll) }.getOrDefault(emptyList())
+            if (_state.value.showAllApps == includeAll) {
+                _state.update { it.copy(loadingApps = false, apps = apps) }
+            }
         }
     }
 
@@ -611,10 +741,10 @@ class AppController(private val app: FcmFixApplication) {
         val posted = SystemNotifier.post(
             app,
             "test",
-            "HyperFCM 测试通知",
-            "通知通道工作正常。",
+            str(R.string.notif_test_title),
+            str(R.string.notif_test_body),
         )
-        snack(if (posted) "测试通知已发送" else "请先授予通知权限")
+        snack(str(if (posted) R.string.msg_test_notif_sent else R.string.msg_grant_notif_first))
     }
 
     fun openNotificationSettings() {
@@ -642,6 +772,7 @@ class AppController(private val app: FcmFixApplication) {
         const val KEY_MONET_ENABLED = "monet_enabled"
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_AUTO_EXIT_BG = "auto_exit_bg"
+        const val TOGGLE_DEBOUNCE_MS = 350L
         val CONNECTION_ERROR_CODES = setOf(
             "root_disconnected",
             "root_denied",

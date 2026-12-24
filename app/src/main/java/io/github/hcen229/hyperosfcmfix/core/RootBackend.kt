@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Process
 import io.github.hcen229.hyperosfcmfix.BuildConfig
+import io.github.hcen229.hyperosfcmfix.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -28,9 +29,9 @@ class RootBackend(
         try {
             client.call(method, params, timeoutMs)
         } catch (error: RpcException) {
-            throw BackendFailure(error.code, error.message ?: "Root daemon 返回错误")
+            throw BackendFailure(error.code, error.message ?: context.getString(R.string.err_root_rpc))
         } catch (error: Exception) {
-            throw BackendFailure("root_disconnected", error.message ?: "无法连接 Root daemon")
+            throw BackendFailure("root_disconnected", error.message ?: context.getString(R.string.err_root_connect))
         }
 
     fun hasSuBinary(): Boolean =
@@ -45,20 +46,20 @@ class RootBackend(
                 ).version
             }.getOrNull()
             if (currentVersion == BuildConfig.VERSION_NAME) {
-                runCatching { setEventToken(tokenProvider()) }
+                try { setEventToken(tokenProvider()) } catch (_: Exception) {}
                 return status()
             }
-            runCatching { request("shutdown", buildJsonObject { put("cleanup", false) }) }
+            try { request("shutdown", buildJsonObject { put("cleanup", false) }) } catch (_: Exception) {}
             delay(250)
         }
         val binary = binaryFile
         if (!binary.exists() || !binary.canExecute()) {
-            throw BackendFailure("root_binary_missing", "APK 的 Root 守护程序不存在或不可执行")
+            throw BackendFailure("root_binary_missing", context.getString(R.string.err_root_binary_missing))
         }
         val stateDir = "/data/adb/hyperos-fcm-fix"
         val stateQuote = shellQuote(stateDir)
         runSu("${shellQuote(binary.absolutePath)} --stop --state-dir $stateQuote", 15_000)
-        runCatching { socketFile.delete() }
+        try { socketFile.delete() } catch (_: Exception) {}
         val token = tokenProvider()
         val command = buildString {
             append(shellQuote(binary.absolutePath))
@@ -73,24 +74,26 @@ class RootBackend(
         }
         val result = runSu(command, 60_000)
         if (result.exitCode != 0) {
+            val detail = result.output.takeLast(400).ifBlank { context.getString(R.string.err_root_denied_fallback) }
             throw BackendFailure(
                 "root_denied",
-                "Root 启动失败（退出码 ${result.exitCode}）：${result.output.takeLast(400).ifBlank { "root 管理器拒绝或守护程序未能启动" }}",
+                context.getString(R.string.err_root_denied_detail, result.exitCode, detail),
             )
         }
         repeat(50) {
             if (ping()) {
-                runCatching { setEventToken(token) }
+                try { setEventToken(token) } catch (_: Exception) {}
                 return status()
             }
             delay(160)
         }
-        throw BackendFailure("root_start_timeout", "Root 守护程序已执行，但本地服务未就绪")
+        throw BackendFailure("root_start_timeout", context.getString(R.string.err_root_start_timeout))
     }
 
     override suspend fun shutdown(cleanup: Boolean) {
-        runCatching {
+        try {
             request("shutdown", buildJsonObject { put("cleanup", cleanup) }, 30_000)
+        } catch (_: Exception) {
         }
         repeat(20) {
             if (!ping()) return
@@ -109,17 +112,17 @@ class RootBackend(
         } catch (error: Exception) {
             val raw = error.message ?: error.javaClass.simpleName
             val guidance = if (raw.contains("Permission denied", ignoreCase = true) || raw.contains("error=13")) {
-                "Root 未授权。KernelSU 默认不会弹出授权框：请打开 KernelSU 管理器 → 超级用户，手动开启本应用的“超级用户”开关后，再回来点“重新连接”。"
+                context.getString(R.string.err_root_ksu_hint)
             } else if (raw.contains("No such file", ignoreCase = true) || raw.contains("error=2")) {
-                "未找到 su。请确认设备已通过 KernelSU / Magisk / APatch 取得 Root。"
+                context.getString(R.string.err_root_no_su)
             } else {
-                "无法执行 su：$raw"
+                context.getString(R.string.err_root_exec_su, raw)
             }
             throw BackendFailure("root_denied", guidance)
         }
         val output = StringBuilder()
         val reader = Thread {
-            runCatching {
+            try {
                 process.inputStream.bufferedReader().useLines { lines ->
                     lines.forEach { line ->
                         synchronized(output) {
@@ -128,6 +131,7 @@ class RootBackend(
                         }
                     }
                 }
+            } catch (_: Exception) {
             }
         }.apply {
             isDaemon = true
@@ -138,7 +142,7 @@ class RootBackend(
         if (!finished) {
             process.destroyForcibly()
             reader.join(500)
-            throw BackendFailure("root_timeout", "等待 Root 授权或启动命令超时")
+            throw BackendFailure("root_timeout", context.getString(R.string.err_root_timeout))
         }
         reader.join(800)
         ShellResult(process.exitValue(), synchronized(output) { output.toString().trim() })

@@ -16,7 +16,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.hcen229.hyperosfcmfix.R
 import io.github.hcen229.hyperosfcmfix.core.AppController
 import io.github.hcen229.hyperosfcmfix.core.ThemeMode
 import io.github.hcen229.hyperosfcmfix.core.UiState
@@ -36,8 +38,6 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val ThemeModeLabels = listOf("跟随系统", "浅色", "深色")
-
 @Composable
 fun ThemeSettingsScreen(
     state: UiState,
@@ -48,20 +48,25 @@ fun ThemeSettingsScreen(
 ) {
     val scrollBehavior = MiuixScrollBehavior()
     val backIcon = remember { MiuixIcons.Symbol.ChevronBackward.toImageVector() }
+    val themeModeLabels = listOf(
+        stringResource(R.string.theme_system),
+        stringResource(R.string.theme_light),
+        stringResource(R.string.theme_dark),
+    )
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MiuixTheme.colorScheme.surface,
         topBar = {
             HfcTopAppBar(
-                title = "主题",
+                title = stringResource(R.string.settings_theme_title),
                 scrollBehavior = scrollBehavior,
                 backdrop = contentBackdrop,
                 navigationIcon = {
                     GlassIconButton(onClick = onBack) {
                         Icon(
                             imageVector = backIcon,
-                            contentDescription = "返回",
+                            contentDescription = stringResource(R.string.action_back),
                             modifier = Modifier.size(24.dp),
                             tint = MiuixTheme.colorScheme.onSurface,
                         )
@@ -81,7 +86,7 @@ fun ThemeSettingsScreen(
             ),
             overscrollEffect = null,
         ) {
-            item(key = "title_appearance") { SmallTitle("外观") }
+            item(key = "title_appearance") { SmallTitle(stringResource(R.string.settings_section_appearance)) }
             item(key = "card_appearance") {
                 Card(
                     modifier = Modifier
@@ -89,8 +94,8 @@ fun ThemeSettingsScreen(
                         .padding(horizontal = HfcCardHorizontalPadding),
                 ) {
                     GlassDropdownPreference(
-                        title = "颜色模式",
-                        items = ThemeModeLabels,
+                        title = stringResource(R.string.theme_color_mode_title),
+                        items = themeModeLabels,
                         selectedIndex = state.themeMode.ordinal,
                         backdrop = contentBackdrop,
                         onSelectedIndexChange = { index ->
@@ -100,10 +105,10 @@ fun ThemeSettingsScreen(
                     SwitchPreference(
                         checked = state.monetEnabled,
                         onCheckedChange = controller::setMonetEnabled,
-                        title = "莫奈取色",
+                        title = stringResource(R.string.theme_monet_title),
                     )
                     BasicComponent(
-                        title = "当前配色",
+                        title = stringResource(R.string.theme_palette_title),
                         endActions = {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 ColorDot(MiuixTheme.colorScheme.primary)

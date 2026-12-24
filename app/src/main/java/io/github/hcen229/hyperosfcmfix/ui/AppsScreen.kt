@@ -2,6 +2,7 @@ package io.github.hcen229.hyperosfcmfix.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -34,10 +36,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import io.github.hcen229.hyperosfcmfix.R
 import io.github.hcen229.hyperosfcmfix.core.AppController
 import io.github.hcen229.hyperosfcmfix.core.AppIconCache
 import io.github.hcen229.hyperosfcmfix.core.AppPolicy
@@ -52,6 +56,7 @@ import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -68,8 +73,6 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Locale
-
-private val DozePolicyLabels = listOf("无限制", "优化", "受限")
 
 @Composable
 fun AppsScreen(
@@ -116,14 +119,14 @@ fun AppsScreen(
         containerColor = MiuixTheme.colorScheme.surface,
         topBar = {
             HfcTopAppBar(
-                title = "应用",
+                title = stringResource(R.string.apps_title),
                 scrollBehavior = scrollBehavior,
                 backdrop = contentBackdrop,
                 actions = {
-                    GlassIconButton(onClick = controller::loadApps) {
+                    GlassIconButton(onClick = { controller.loadApps(force = true) }) {
                         Icon(
                             imageVector = refreshIcon,
-                            contentDescription = "重新扫描",
+                            contentDescription = stringResource(R.string.apps_rescan),
                             modifier = Modifier.size(24.dp),
                             tint = MiuixTheme.colorScheme.onSurface,
                         )
@@ -154,6 +157,7 @@ fun AppsScreen(
                         selectedPackage = selectedPackage,
                         onSelect = { selectedPackage = it },
                         onToggle = controller::setAppEnabled,
+                        onShowAllChange = controller::setShowAllApps,
                         contentPadding = listPadding,
                         scrollBehavior = scrollBehavior,
                         modifier = Modifier
@@ -182,7 +186,7 @@ fun AppsScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "选择应用以配置策略",
+                                text = stringResource(R.string.apps_select_prompt),
                                 style = MiuixTheme.textStyles.body1,
                                 color = MiuixTheme.colorScheme.onBackgroundVariant,
                             )
@@ -199,6 +203,7 @@ fun AppsScreen(
                     selectedPackage = selectedPackage,
                     onSelect = { selectedPackage = it },
                     onToggle = controller::setAppEnabled,
+                    onShowAllChange = controller::setShowAllApps,
                     contentPadding = listPadding,
                     scrollBehavior = scrollBehavior,
                     modifier = Modifier
@@ -247,6 +252,7 @@ private fun AppListColumn(
     selectedPackage: String?,
     onSelect: (String) -> Unit,
     onToggle: (String, Boolean) -> Unit,
+    onShowAllChange: (Boolean) -> Unit,
     contentPadding: PaddingValues,
     scrollBehavior: top.yukonga.miuix.kmp.basic.ScrollBehavior,
     modifier: Modifier = Modifier,
@@ -257,7 +263,7 @@ private fun AppListColumn(
     val disabled = remember(apps, config?.apps) {
         apps.filter { config?.policyFor(it.packageName)?.appEnabled != true }
     }
-    val toggleEnabled = !state.busy && !state.connecting && config?.enabled == true
+    val toggleEnabled = !state.connecting && config?.enabled == true
 
     LazyColumn(
         modifier = modifier.hfcScrollModifiers(scrollBehavior),
@@ -271,12 +277,30 @@ private fun AppListColumn(
                 onSearch = onQueryChange,
                 expanded = false,
                 onExpandedChange = {},
-                label = "搜索应用名或包名",
+                label = stringResource(R.string.apps_search_hint),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = HfcCardHorizontalPadding)
                     .padding(bottom = 8.dp),
             )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = HfcCardHorizontalPadding)
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    label = stringResource(R.string.apps_filter_fcm),
+                    selected = !state.showAllApps,
+                    onClick = { onShowAllChange(false) },
+                )
+                FilterChip(
+                    label = stringResource(R.string.apps_filter_all),
+                    selected = state.showAllApps,
+                    onClick = { onShowAllChange(true) },
+                )
+            }
         }
 
         if (state.apps == null) {
@@ -288,7 +312,7 @@ private fun AppListColumn(
                     insideMargin = PaddingValues(18.dp),
                 ) {
                     Text(
-                        text = if (state.loadingApps) "正在扫描 FCM 应用…" else "暂无应用数据",
+                        text = stringResource(if (state.loadingApps) R.string.apps_scanning else R.string.apps_no_data),
                         style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
@@ -303,7 +327,11 @@ private fun AppListColumn(
                     insideMargin = PaddingValues(18.dp),
                 ) {
                     Text(
-                        text = if (query.isBlank()) "未发现包含 FCM 接收器的应用" else "未找到匹配“$query”的应用",
+                        text = if (query.isBlank()) {
+                            stringResource(R.string.apps_empty_fcm)
+                        } else {
+                            stringResource(R.string.apps_empty_query, query)
+                        },
                         style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
@@ -311,7 +339,7 @@ private fun AppListColumn(
             }
         } else {
             if (enabled.isNotEmpty()) {
-                item(key = "title_enabled") { SmallTitle("已启用（${enabled.size}）· 点击行可调整细项") }
+                item(key = "title_enabled") { SmallTitle(stringResource(R.string.apps_group_enabled, enabled.size)) }
                 appGroupItems(
                     keyPrefix = "en",
                     apps = enabled,
@@ -325,7 +353,11 @@ private fun AppListColumn(
             if (disabled.isNotEmpty()) {
                 item(key = "title_disabled") {
                     if (enabled.isNotEmpty()) Spacer(Modifier.height(12.dp))
-                    SmallTitle(if (enabled.isEmpty()) "FCM 应用（${disabled.size}）" else "未启用（${disabled.size}）")
+                    val allLabel = stringResource(
+                        if (state.showAllApps) R.string.apps_group_all_only else R.string.apps_group_fcm_only,
+                        disabled.size,
+                    )
+                    SmallTitle(if (enabled.isEmpty()) allLabel else stringResource(R.string.apps_group_disabled, disabled.size))
                 }
                 appGroupItems(
                     keyPrefix = "dis",
@@ -368,14 +400,19 @@ private fun LazyListScope.appGroupItems(
             )
         }
         val policy = config?.policyFor(app.packageName) ?: AppPolicy.defaultFor(app.packageName)
-        val summary = remember(policy, app.packageName, selectedPackage) {
+        val tagAurogon = stringResource(R.string.apps_tag_aurogon)
+        val tagUnstop = stringResource(R.string.apps_tag_unstop)
+        val tagAutostart = stringResource(R.string.apps_tag_autostart)
+        val tagBattery = stringResource(R.string.apps_tag_battery)
+        val tagSelected = stringResource(R.string.apps_tag_selected)
+        val summary = remember(policy, app.packageName, selectedPackage, tagAurogon, tagUnstop, tagAutostart, tagBattery, tagSelected) {
             buildString {
                 if (policy.appEnabled) {
                     val tags = buildList {
-                        if (policy.aurogonEnabled) add("Aurogon")
-                        if (policy.autoUnstopEnabled) add("解停")
-                        if (policy.autostartManaged) add("自启动")
-                        if (policy.dozeManaged) add("电池")
+                        if (policy.aurogonEnabled) add(tagAurogon)
+                        if (policy.autoUnstopEnabled) add(tagUnstop)
+                        if (policy.autostartManaged) add(tagAutostart)
+                        if (policy.dozeManaged) add(tagBattery)
                     }
                     if (tags.isNotEmpty()) {
                         append(tags.joinToString(" · "))
@@ -385,7 +422,7 @@ private fun LazyListScope.appGroupItems(
                 } else {
                     append(app.packageName)
                 }
-                if (selectedPackage == app.packageName) append(" · 当前")
+                if (selectedPackage == app.packageName) append(" · ").append(tagSelected)
             }
         }
         CompositionLocalProvider(
@@ -413,6 +450,31 @@ private fun LazyListScope.appGroupItems(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun FilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MiuixTheme.colorScheme
+    Surface(
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        shape = CircleShape,
+        color = if (selected) colors.primary.copy(alpha = 0.14f) else colors.surfaceContainer,
+        contentColor = if (selected) colors.primary else colors.onSurfaceVariantSummary,
+        shadowElevation = 0.dp,
+    ) {
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.footnote1,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
     }
 }
 
@@ -504,11 +566,9 @@ private fun AppDetailContent(
             if (!policy.appEnabled) {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = if (guardEnabled) {
-                        "启用后将自动开启 Aurogon 白名单、自动解除停止与小米自启动管理；电池优化保持默认不接管。"
-                    } else {
-                        "后台守护已暂停，请先在首页开启“后台守护”。"
-                    },
+                    text = stringResource(
+                        if (guardEnabled) R.string.apps_detail_enable_hint else R.string.apps_detail_paused_hint,
+                    ),
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
@@ -516,9 +576,14 @@ private fun AppDetailContent(
         }
 
         if (policy.appEnabled) {
+            val dozePolicyLabels = listOf(
+                stringResource(R.string.doze_unrestricted),
+                stringResource(R.string.doze_optimized),
+                stringResource(R.string.doze_restricted),
+            )
             Spacer(Modifier.height(12.dp))
             SmallTitle(
-                text = "推送保护",
+                text = stringResource(R.string.apps_detail_section_push),
                 insideMargin = PaddingValues(horizontal = 28.dp, vertical = 8.dp),
             )
             Card(
@@ -529,36 +594,36 @@ private fun AppDetailContent(
                 SwitchPreference(
                     checked = policy.aurogonEnabled,
                     onCheckedChange = { controller.updatePolicy(policy.copy(aurogonEnabled = it)) },
-                    title = "Aurogon 白名单",
-                    summary = "将应用加入小米 Aurogon 广播豁免规则，防止后台被冻结后漏收推送",
+                    title = stringResource(R.string.apps_detail_aurogon_title),
+                    summary = stringResource(R.string.apps_detail_aurogon_summary),
                     enabled = controlsEnabled,
                 )
                 SwitchPreference(
                     checked = policy.autoUnstopEnabled,
                     onCheckedChange = { controller.updatePolicy(policy.copy(autoUnstopEnabled = it)) },
-                    title = "自动解除停止",
-                    summary = "清除应用的 FLAG_STOPPED 标记，避免强行停止后无法被 FCM 唤醒",
+                    title = stringResource(R.string.apps_detail_unstop_title),
+                    summary = stringResource(R.string.apps_detail_unstop_summary),
                     enabled = controlsEnabled,
                 )
                 SwitchPreference(
                     checked = policy.autostartManaged,
                     onCheckedChange = { controller.updatePolicy(policy.copy(autostartManaged = it)) },
-                    title = "管理自启动",
-                    summary = "接管该应用的两个小米自启动权限（AppOp），用于后台拉起进程",
+                    title = stringResource(R.string.apps_detail_autostart_managed_title),
+                    summary = stringResource(R.string.apps_detail_autostart_managed_summary),
                     enabled = controlsEnabled,
                 )
                 SwitchPreference(
                     checked = policy.autostartEnabled,
                     onCheckedChange = { controller.updatePolicy(policy.copy(autostartEnabled = it)) },
-                    title = "允许自启动",
-                    summary = "需开启上方的“管理自启动”后才会生效",
+                    title = stringResource(R.string.apps_detail_autostart_enabled_title),
+                    summary = stringResource(R.string.apps_detail_autostart_enabled_summary),
                     enabled = controlsEnabled && policy.autostartManaged,
                 )
             }
 
             Spacer(Modifier.height(12.dp))
             SmallTitle(
-                text = "电池优化",
+                text = stringResource(R.string.apps_detail_section_battery),
                 insideMargin = PaddingValues(horizontal = 28.dp, vertical = 8.dp),
             )
             Card(
@@ -569,14 +634,14 @@ private fun AppDetailContent(
                 SwitchPreference(
                     checked = policy.dozeManaged,
                     onCheckedChange = { controller.updatePolicy(policy.copy(dozeManaged = it)) },
-                    title = "管理电池优化",
-                    summary = "由本应用接管 Android 原生电池策略；关闭接管不会自动还原旧值",
+                    title = stringResource(R.string.apps_detail_doze_managed_title),
+                    summary = stringResource(R.string.apps_detail_doze_managed_summary),
                     enabled = controlsEnabled,
                 )
                 GlassDropdownPreference(
-                    title = "电池策略",
-                    summary = "推荐保持“优化”；“无限制”可能增加耗电，“受限”会限制后台活动",
-                    items = DozePolicyLabels,
+                    title = stringResource(R.string.apps_detail_doze_policy_title),
+                    summary = stringResource(R.string.apps_detail_doze_policy_summary),
+                    items = dozePolicyLabels,
                     selectedIndex = dozeIndex(policy.dozePolicy),
                     backdrop = dropdownBackdrop,
                     enabled = controlsEnabled && policy.dozeManaged,
@@ -588,7 +653,7 @@ private fun AppDetailContent(
 
             Spacer(Modifier.height(10.dp))
             BasicComponent(
-                summary = "停用应用时，仅将托管过的电池策略恢复为“优化”，自启动状态保持不变。",
+                summary = stringResource(R.string.apps_detail_footer_note),
                 insideMargin = PaddingValues(horizontal = 28.dp, vertical = 4.dp),
             )
         }

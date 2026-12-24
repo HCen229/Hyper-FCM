@@ -1,9 +1,11 @@
 package io.github.hcen229.hyperosfcmfix.ui
 
+import android.app.LocaleManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
+import android.os.LocaleList
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,11 +26,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.hcen229.hyperosfcmfix.BuildConfig
+import io.github.hcen229.hyperosfcmfix.R
 import io.github.hcen229.hyperosfcmfix.core.AppController
 import io.github.hcen229.hyperosfcmfix.core.BackendMode
 import io.github.hcen229.hyperosfcmfix.core.Changelog
@@ -55,9 +59,6 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val BackendModeLabels = listOf("自动（Root 优先）", "仅 Root", "仅 Shizuku")
-private val UpdateChannelLabels = listOf("关闭", "稳定版", "预发布")
-
 @Composable
 fun SettingsScreen(
     state: UiState,
@@ -73,6 +74,32 @@ fun SettingsScreen(
     val config = state.status?.config
     val locked = state.busy || state.connecting
 
+    val backendModeLabels = listOf(
+        stringResource(R.string.backend_mode_auto),
+        stringResource(R.string.backend_mode_root),
+        stringResource(R.string.backend_mode_shizuku),
+    )
+    val updateChannelLabels = listOf(
+        stringResource(R.string.channel_off),
+        stringResource(R.string.channel_stable),
+        stringResource(R.string.channel_prerelease),
+    )
+    val languageLabels = listOf(
+        stringResource(R.string.lang_system),
+        stringResource(R.string.lang_zh),
+        stringResource(R.string.lang_en),
+    )
+    val localeManager = remember(context) { context.getSystemService(LocaleManager::class.java) }
+    val currentLanguageIndex = remember(localeManager?.applicationLocales) {
+        val locales = localeManager?.applicationLocales
+        val first = if (locales != null && !locales.isEmpty) locales[0] else null
+        when (first?.language) {
+            "zh" -> 1
+            "en" -> 2
+            else -> 0
+        }
+    }
+
     var showDisableDialog by remember { mutableStateOf(false) }
     var showChangelogSheet by remember { mutableStateOf(false) }
     var showFeedbackSheet by remember { mutableStateOf(false) }
@@ -85,19 +112,21 @@ fun SettingsScreen(
         }
     }
 
-    val shizukuStatusText = when {
-        !state.shizukuInstalled -> "未安装"
-        !state.shizukuRunning -> "未运行"
-        !state.shizukuPermission -> "未授权"
-        else -> "已授权"
-    }
+    val shizukuStatusText = stringResource(
+        when {
+            !state.shizukuInstalled -> R.string.state_not_installed
+            !state.shizukuRunning -> R.string.state_not_running
+            !state.shizukuPermission -> R.string.state_unauthorized
+            else -> R.string.state_authorized
+        },
+    )
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MiuixTheme.colorScheme.surface,
         topBar = {
             HfcTopAppBar(
-                title = "设置",
+                title = stringResource(R.string.settings_title),
                 scrollBehavior = scrollBehavior,
                 backdrop = contentBackdrop,
             )
@@ -114,7 +143,7 @@ fun SettingsScreen(
             ),
             overscrollEffect = null,
         ) {
-            item(key = "title_backend") { SmallTitle("后端") }
+            item(key = "title_backend") { SmallTitle(stringResource(R.string.settings_section_backend)) }
             item(key = "card_backend") {
                 Card(
                     modifier = Modifier
@@ -122,9 +151,9 @@ fun SettingsScreen(
                         .padding(horizontal = HfcCardHorizontalPadding),
                 ) {
                     GlassDropdownPreference(
-                        title = "后端模式",
-                        summary = "自动优先使用 Root，不可用时回退 Shizuku",
-                        items = BackendModeLabels,
+                        title = stringResource(R.string.settings_backend_mode_title),
+                        summary = stringResource(R.string.settings_backend_mode_summary),
+                        items = backendModeLabels,
                         selectedIndex = state.mode.ordinal,
                         backdrop = contentBackdrop,
                         enabled = !locked,
@@ -133,11 +162,11 @@ fun SettingsScreen(
                         },
                     )
                     BasicComponent(
-                        title = "Root 环境",
-                        summary = "首次使用需在 KernelSU / Magisk / APatch 中授予 Root 权限",
+                        title = stringResource(R.string.settings_root_env_title),
+                        summary = stringResource(R.string.settings_root_env_summary),
                         endActions = {
                             Text(
-                                text = if (state.rootSuAvailable) "可用" else "未确认",
+                                text = stringResource(if (state.rootSuAvailable) R.string.state_available else R.string.state_unknown),
                                 style = MiuixTheme.textStyles.body2,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantActions,
                             )
@@ -145,8 +174,8 @@ fun SettingsScreen(
                     )
                     if (state.shizukuInstalled) {
                         ArrowPreference(
-                            title = "Shizuku",
-                            summary = "免 Root 备用方案，点击打开管理器",
+                            title = stringResource(R.string.settings_shizuku_title),
+                            summary = stringResource(R.string.settings_shizuku_summary_installed),
                             onClick = controller::openShizukuManager,
                             endActions = {
                                 Text(
@@ -158,8 +187,8 @@ fun SettingsScreen(
                         )
                     } else {
                         BasicComponent(
-                            title = "Shizuku",
-                            summary = "免 Root 运行备用方案，需先安装 Shizuku",
+                            title = stringResource(R.string.settings_shizuku_title),
+                            summary = stringResource(R.string.settings_shizuku_summary_missing),
                             endActions = {
                                 Text(
                                     text = shizukuStatusText,
@@ -171,7 +200,7 @@ fun SettingsScreen(
                     }
                     if (state.shizukuInstalled && state.shizukuRunning && !state.shizukuPermission) {
                         BasicComponent(
-                            title = "授予 Shizuku 权限",
+                            title = stringResource(R.string.settings_grant_shizuku),
                             titleColor = BasicComponentDefaults.titleColor(
                                 color = MiuixTheme.colorScheme.primary,
                             ),
@@ -179,7 +208,9 @@ fun SettingsScreen(
                         )
                     }
                     BasicComponent(
-                        title = if (state.activeBackend != null) "重新连接" else "连接后端",
+                        title = stringResource(
+                            if (state.activeBackend != null) R.string.action_reconnect else R.string.action_connect_backend,
+                        ),
                         titleColor = BasicComponentDefaults.titleColor(
                             color = MiuixTheme.colorScheme.primary,
                         ),
@@ -191,7 +222,7 @@ fun SettingsScreen(
 
             item(key = "title_users") {
                 Spacer(Modifier.height(12.dp))
-                SmallTitle("Android 用户")
+                SmallTitle(stringResource(R.string.settings_section_users))
             }
             item(key = "card_users") {
                 Card(
@@ -201,8 +232,10 @@ fun SettingsScreen(
                 ) {
                     if (state.users.isEmpty()) {
                         BasicComponent(
-                            title = "暂无用户数据",
-                            summary = if (state.activeBackend == null) "连接后端后读取" else "点击下方刷新",
+                            title = stringResource(R.string.settings_users_empty),
+                            summary = stringResource(
+                                if (state.activeBackend == null) R.string.settings_users_empty_disconnected else R.string.settings_users_empty_refresh,
+                            ),
                         )
                     } else {
                         val saved = config?.androidUsers.orEmpty().associate { it.userId to it.enabled }
@@ -212,13 +245,13 @@ fun SettingsScreen(
                                 checked = checked,
                                 onCheckedChange = { controller.setUserEnabled(user.userId, it) },
                                 title = user.name,
-                                summary = "用户 ID ${user.userId}",
+                                summary = stringResource(R.string.settings_user_id, user.userId),
                                 enabled = !locked && config?.enabled == true,
                             )
                         }
                     }
                     BasicComponent(
-                        title = "刷新用户列表",
+                        title = stringResource(R.string.settings_refresh_users),
                         titleColor = BasicComponentDefaults.titleColor(
                             color = MiuixTheme.colorScheme.primary,
                         ),
@@ -230,7 +263,7 @@ fun SettingsScreen(
 
             item(key = "title_notifications") {
                 Spacer(Modifier.height(12.dp))
-                SmallTitle("通知")
+                SmallTitle(stringResource(R.string.settings_section_notifications))
             }
             item(key = "card_notifications") {
                 Card(
@@ -247,14 +280,14 @@ fun SettingsScreen(
                             }
                             controller.setNotificationsEnabled(enabled)
                         },
-                        title = "状态通知",
-                        summary = "保护失败、恢复或需重新授权时提醒",
+                        title = stringResource(R.string.settings_notify_title),
+                        summary = stringResource(R.string.settings_notify_summary),
                         enabled = !locked && config?.enabled == true,
                     )
                     BasicComponent(
-                        title = "发送测试通知",
+                        title = stringResource(R.string.settings_test_notify_title),
                         summary = if (state.status?.notificationDelivery?.startsWith("broadcast_failed") == true) {
-                            "上次发送失败，点击重试"
+                            stringResource(R.string.settings_test_notify_failed)
                         } else {
                             null
                         },
@@ -264,7 +297,7 @@ fun SettingsScreen(
                         },
                     )
                     ArrowPreference(
-                        title = "系统通知设置",
+                        title = stringResource(R.string.settings_system_notify_title),
                         onClick = controller::openNotificationSettings,
                     )
                 }
@@ -272,7 +305,7 @@ fun SettingsScreen(
 
             item(key = "title_appearance") {
                 Spacer(Modifier.height(12.dp))
-                SmallTitle("外观")
+                SmallTitle(stringResource(R.string.settings_section_appearance))
             }
             item(key = "card_appearance") {
                 Card(
@@ -281,15 +314,29 @@ fun SettingsScreen(
                         .padding(horizontal = HfcCardHorizontalPadding),
                 ) {
                     ArrowPreference(
-                        title = "主题",
+                        title = stringResource(R.string.settings_theme_title),
                         onClick = onOpenTheme,
+                    )
+                    GlassDropdownPreference(
+                        title = stringResource(R.string.settings_language_title),
+                        items = languageLabels,
+                        selectedIndex = currentLanguageIndex,
+                        backdrop = contentBackdrop,
+                        onSelectedIndexChange = { index ->
+                            val target = when (index) {
+                                1 -> LocaleList.forLanguageTags("zh-CN")
+                                2 -> LocaleList.forLanguageTags("en")
+                                else -> LocaleList.getEmptyLocaleList()
+                            }
+                            localeManager?.applicationLocales = target
+                        },
                     )
                 }
             }
 
             item(key = "title_other") {
                 Spacer(Modifier.height(12.dp))
-                SmallTitle("其他")
+                SmallTitle(stringResource(R.string.settings_section_other))
             }
             item(key = "card_other") {
                 Card(
@@ -300,12 +347,12 @@ fun SettingsScreen(
                     SwitchPreference(
                         checked = state.autoExitInBackground,
                         onCheckedChange = controller::setAutoExitInBackground,
-                        title = "退后台自动释放进程",
-                        summary = "切到后台时自动结束前端进程以清空内存，不影响后台守护",
+                        title = stringResource(R.string.settings_auto_exit_title),
+                        summary = stringResource(R.string.settings_auto_exit_summary),
                     )
                     BasicComponent(
-                        title = "停用并清理策略",
-                        summary = "暂停守护，移除受管 Aurogon 规则，并将托管电池策略恢复为“优化”",
+                        title = stringResource(R.string.settings_disable_clean_title),
+                        summary = stringResource(R.string.settings_disable_clean_summary),
                         titleColor = BasicComponentDefaults.titleColor(
                             color = MiuixTheme.colorScheme.error,
                         ),
@@ -317,7 +364,7 @@ fun SettingsScreen(
 
             item(key = "title_about") {
                 Spacer(Modifier.height(12.dp))
-                SmallTitle("关于")
+                SmallTitle(stringResource(R.string.settings_section_about))
             }
             item(key = "card_about") {
                 val info = state.updateInfo
@@ -327,13 +374,13 @@ fun SettingsScreen(
                         .padding(horizontal = HfcCardHorizontalPadding),
                 ) {
                     BasicComponent(
-                        title = "版本",
+                        title = stringResource(R.string.settings_version_title),
                         summary = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                         onClick = { showChangelogSheet = true },
                     )
                     GlassDropdownPreference(
-                        title = "更新通道",
-                        items = UpdateChannelLabels,
+                        title = stringResource(R.string.settings_update_channel_title),
+                        items = updateChannelLabels,
                         selectedIndex = state.updateChannel.ordinal,
                         backdrop = contentBackdrop,
                         onSelectedIndexChange = { index ->
@@ -343,15 +390,17 @@ fun SettingsScreen(
                     SwitchPreference(
                         checked = state.silentUpdateCheck,
                         onCheckedChange = controller::setSilentUpdateCheck,
-                        title = "静默检查更新",
-                        summary = "启动时自动检查更新，有新版本时弹出提醒",
+                        title = stringResource(R.string.settings_silent_update_title),
+                        summary = stringResource(R.string.settings_silent_update_summary),
                         enabled = state.updateChannel != UpdateChannel.OFF,
                     )
                     ArrowPreference(
-                        title = if (state.updateChecking) "正在检查更新…" else "检查更新",
+                        title = stringResource(
+                            if (state.updateChecking) R.string.settings_checking_update else R.string.settings_check_update_title,
+                        ),
                         summary = when {
-                            state.updateChannel == UpdateChannel.OFF -> "更新通道已关闭"
-                            info?.newer == true -> info.message
+                            state.updateChannel == UpdateChannel.OFF -> stringResource(R.string.settings_update_channel_off)
+                            info?.newer == true -> controller.formatUpdateMessage(info)
                             else -> null
                         },
                         enabled = !state.updateChecking && state.updateChannel != UpdateChannel.OFF,
@@ -373,12 +422,12 @@ fun SettingsScreen(
                         },
                     )
                     ArrowPreference(
-                        title = "问题反馈",
+                        title = stringResource(R.string.settings_feedback_title),
                         onClick = { showFeedbackSheet = true },
                     )
                     ArrowPreference(
-                        title = "源代码",
-                        summary = "如果 HyperFCM 帮到了你，请在 GitHub 点个 Star，这对我们意义重大",
+                        title = stringResource(R.string.settings_source_title),
+                        summary = stringResource(R.string.settings_source_summary),
                         onClick = { openUrl(UpdateChecker.REPO_URL) },
                     )
                 }
@@ -388,9 +437,9 @@ fun SettingsScreen(
 
     HfcConfirmDialog(
         show = showDisableDialog,
-        title = "停用并清理策略",
-        message = "后台守护将暂停，受管应用将从保护集合中移除，电池策略恢复为“优化”。自启动状态保持不变。",
-        confirmLabel = "停用",
+        title = stringResource(R.string.settings_disable_clean_title),
+        message = stringResource(R.string.settings_disable_confirm_message),
+        confirmLabel = stringResource(R.string.action_disable),
         destructive = true,
         backdrop = pageBackdrop,
         onDismiss = { showDisableDialog = false },
@@ -403,7 +452,7 @@ fun SettingsScreen(
         backdrop = pageBackdrop,
         progressiveBlur = isRuntimeShaderSupported(),
         insideMargin = DpSize(0.dp, 0.dp),
-        title = "版本 ${BuildConfig.VERSION_NAME}",
+        title = stringResource(R.string.sheet_version_title, BuildConfig.VERSION_NAME),
     ) { sheetPadding ->
         Column(
             modifier = Modifier
@@ -418,14 +467,18 @@ fun SettingsScreen(
                 insideMargin = PaddingValues(16.dp),
             ) {
                 Text(
-                    text = "${Changelog.CURRENT_VERSION_TAG} · ${Changelog.CURRENT_RELEASE_DATE} · 许可 GPL 3.0",
+                    text = stringResource(
+                        R.string.sheet_version_meta,
+                        Changelog.CURRENT_VERSION_TAG,
+                        Changelog.CURRENT_RELEASE_DATE,
+                    ),
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 Spacer(Modifier.height(10.dp))
                 SelectionContainer {
                     Text(
-                        text = Changelog.currentNotes,
+                        text = Changelog.currentNotes(context),
                         style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onSurfaceContainer,
                         lineHeight = 21.sp,
@@ -441,10 +494,10 @@ fun SettingsScreen(
         backdrop = pageBackdrop,
         progressiveBlur = isRuntimeShaderSupported(),
         insideMargin = DpSize(0.dp, 0.dp),
-        title = "问题反馈",
+        title = stringResource(R.string.settings_feedback_title),
     ) { sheetPadding ->
-        val envText = remember(state.activeBackend, state.status, state.connectionError, state.mode) {
-            FeedbackBuilder.environmentSummary(state)
+        val envText = remember(state.activeBackend, state.status, state.connectionError, state.mode, context) {
+            FeedbackBuilder.environmentSummary(context, state)
         }
         Column(
             modifier = Modifier
@@ -459,7 +512,7 @@ fun SettingsScreen(
                 insideMargin = PaddingValues(16.dp),
             ) {
                 Text(
-                    text = "提交 Issue 时会自动附带以下脱敏环境信息（不含账号与设备标识）：",
+                    text = stringResource(R.string.sheet_feedback_intro),
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
@@ -483,25 +536,25 @@ fun SettingsScreen(
             ) {
                 Button(
                     onClick = {
-                        val text = FeedbackBuilder.buildDiagnosticClipboardText(state)
+                        val text = FeedbackBuilder.buildDiagnosticClipboardText(context, state)
                         val manager = context.getSystemService(ClipboardManager::class.java)
-                        manager.setPrimaryClip(ClipData.newPlainText("HyperFCM 诊断信息", text))
-                        controller.messages.tryEmit("已复制诊断信息")
+                        manager.setPrimaryClip(ClipData.newPlainText("HyperFCM Diagnostics", text))
+                        controller.messages.tryEmit(context.getString(R.string.diag_copied))
                     },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("复制诊断日志", style = MiuixTheme.textStyles.button)
+                    Text(stringResource(R.string.sheet_feedback_copy), style = MiuixTheme.textStyles.button)
                 }
                 Button(
                     onClick = {
                         showFeedbackSheet = false
-                        openUrl(FeedbackBuilder.buildIssueUrl(state))
+                        openUrl(FeedbackBuilder.buildIssueUrl(context, state))
                     },
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColorsPrimary(),
                 ) {
                     Text(
-                        text = "提交 Issue",
+                        text = stringResource(R.string.sheet_feedback_submit),
                         style = MiuixTheme.textStyles.button,
                         color = MiuixTheme.colorScheme.onPrimary,
                     )
