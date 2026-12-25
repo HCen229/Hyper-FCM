@@ -1,8 +1,12 @@
 package io.github.hcen229.hyperosfcmfix.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -68,6 +72,7 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.LocalContentColor
@@ -85,6 +90,8 @@ fun AppsScreen(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var selectedPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    var showBatchEnableDialog by remember { mutableStateOf(false) }
+    var showBatchDisableDialog by remember { mutableStateOf(false) }
     val scrollBehavior = MiuixScrollBehavior()
     val refreshIcon = remember { MiuixIcons.Symbol.Refresh.toImageVector() }
     val apps = state.apps
@@ -112,6 +119,16 @@ fun AppsScreen(
     }
     val selectedApp = remember(apps, selectedPackage) {
         apps?.firstOrNull { it.packageName == selectedPackage }
+    }
+    val disabledFcmPackages = remember(apps, config?.apps) {
+        apps.orEmpty()
+            .filter { it.hasFcm && config?.policyFor(it.packageName)?.appEnabled != true }
+            .map { it.packageName }
+    }
+    val enabledPackages = remember(apps, config?.apps) {
+        apps.orEmpty()
+            .filter { config?.policyFor(it.packageName)?.appEnabled == true }
+            .map { it.packageName }
     }
 
     Scaffold(
@@ -158,6 +175,10 @@ fun AppsScreen(
                         onSelect = { selectedPackage = it },
                         onToggle = controller::setAppEnabled,
                         onShowAllChange = controller::setShowAllApps,
+                        canBatchEnable = disabledFcmPackages.isNotEmpty() && !state.busy && !state.connecting && config?.enabled == true,
+                        canBatchDisable = enabledPackages.isNotEmpty() && !state.busy && !state.connecting && config?.enabled == true,
+                        onBatchEnable = { showBatchEnableDialog = true },
+                        onBatchDisable = { showBatchDisableDialog = true },
                         contentPadding = listPadding,
                         scrollBehavior = scrollBehavior,
                         modifier = Modifier
@@ -204,6 +225,10 @@ fun AppsScreen(
                     onSelect = { selectedPackage = it },
                     onToggle = controller::setAppEnabled,
                     onShowAllChange = controller::setShowAllApps,
+                    canBatchEnable = disabledFcmPackages.isNotEmpty() && !state.busy && !state.connecting && config?.enabled == true,
+                    canBatchDisable = enabledPackages.isNotEmpty() && !state.busy && !state.connecting && config?.enabled == true,
+                    onBatchEnable = { showBatchEnableDialog = true },
+                    onBatchDisable = { showBatchDisableDialog = true },
                     contentPadding = listPadding,
                     scrollBehavior = scrollBehavior,
                     modifier = Modifier
@@ -238,6 +263,27 @@ fun AppsScreen(
                     )
                 }
             }
+
+            HfcConfirmDialog(
+                show = showBatchEnableDialog,
+                title = stringResource(R.string.apps_batch_enable_title),
+                message = stringResource(R.string.apps_batch_enable_message, disabledFcmPackages.size),
+                confirmLabel = stringResource(R.string.apps_batch_enable_all),
+                backdrop = pageBackdrop,
+                onDismiss = { showBatchEnableDialog = false },
+                onConfirm = { controller.setAppsBatchEnabled(disabledFcmPackages, true) },
+            )
+
+            HfcConfirmDialog(
+                show = showBatchDisableDialog,
+                title = stringResource(R.string.apps_batch_disable_title),
+                message = stringResource(R.string.apps_batch_disable_message, enabledPackages.size),
+                confirmLabel = stringResource(R.string.apps_batch_disable_all),
+                destructive = true,
+                backdrop = pageBackdrop,
+                onDismiss = { showBatchDisableDialog = false },
+                onConfirm = { controller.setAppsBatchEnabled(enabledPackages, false) },
+            )
         }
     }
 }
@@ -253,6 +299,10 @@ private fun AppListColumn(
     onSelect: (String) -> Unit,
     onToggle: (String, Boolean) -> Unit,
     onShowAllChange: (Boolean) -> Unit,
+    canBatchEnable: Boolean,
+    canBatchDisable: Boolean,
+    onBatchEnable: () -> Unit,
+    onBatchDisable: () -> Unit,
     contentPadding: PaddingValues,
     scrollBehavior: top.yukonga.miuix.kmp.basic.ScrollBehavior,
     modifier: Modifier = Modifier,
@@ -286,6 +336,7 @@ private fun AppListColumn(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = HfcCardHorizontalPadding)
                     .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -300,6 +351,20 @@ private fun AppListColumn(
                     selected = state.showAllApps,
                     onClick = { onShowAllChange(true) },
                 )
+                if (canBatchEnable) {
+                    FilterChip(
+                        label = stringResource(R.string.apps_batch_enable_all),
+                        selected = false,
+                        onClick = onBatchEnable,
+                    )
+                }
+                if (canBatchDisable) {
+                    FilterChip(
+                        label = stringResource(R.string.apps_batch_disable_all),
+                        selected = false,
+                        onClick = onBatchDisable,
+                    )
+                }
             }
         }
 
@@ -656,6 +721,32 @@ private fun AppDetailContent(
                 summary = stringResource(R.string.apps_detail_footer_note),
                 insideMargin = PaddingValues(horizontal = 28.dp, vertical = 4.dp),
             )
+        }
+
+        if (app.installed) {
+            val context = LocalContext.current
+            Spacer(Modifier.height(12.dp))
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = cardPadding),
+            ) {
+                ArrowPreference(
+                    title = stringResource(R.string.apps_detail_open_system_info),
+                    summary = stringResource(R.string.apps_detail_open_system_info_summary),
+                    onClick = {
+                        controller.markExternalNavigation()
+                        val intent = Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", app.packageName, null),
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        try {
+                            context.startActivity(intent)
+                        } catch (_: Exception) {
+                        }
+                    },
+                )
+            }
         }
     }
 }

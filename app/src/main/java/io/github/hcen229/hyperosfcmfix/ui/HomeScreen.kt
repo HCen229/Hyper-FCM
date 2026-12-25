@@ -86,6 +86,7 @@ fun HomeScreen(
     val timerIcon = remember { MiuixIcons.Symbol.Timer.toImageVector() }
     val appsIcon = remember { MiuixIcons.Symbol.GridView.toImageVector() }
     val playIcon = remember { MiuixIcons.Symbol.Play.toImageVector() }
+    val refreshIcon = remember { MiuixIcons.Symbol.Refresh.toImageVector() }
     val logIcon = remember { MiuixIcons.Symbol.Log1.toImageVector() }
     val pollOptions = listOf(
         stringResource(R.string.home_poll_30s),
@@ -201,15 +202,19 @@ fun HomeScreen(
                             icon = linkIcon,
                             title = stringResource(R.string.home_gms_title),
                             summary = stringResource(R.string.home_gms_summary),
-                            value = when (status.gmsPresent) {
-                                true -> stringResource(R.string.state_normal)
-                                false -> stringResource(R.string.state_not_found)
-                                null -> stringResource(R.string.state_pending_check)
+                            value = when {
+                                status.gmsPresent == false -> stringResource(R.string.state_not_found)
+                                status.fcmConnected == true -> stringResource(R.string.state_fcm_connected)
+                                status.fcmConnected == false -> stringResource(R.string.state_fcm_disconnected)
+                                status.gmsPresent == true -> stringResource(R.string.state_normal)
+                                else -> stringResource(R.string.state_pending_check)
                             },
-                            valueColor = when (status.gmsPresent) {
-                                true -> MiuixTheme.colorScheme.primary
-                                false -> MiuixTheme.colorScheme.error
-                                null -> MiuixTheme.colorScheme.onSurfaceVariantActions
+                            valueColor = when {
+                                status.gmsPresent == false -> MiuixTheme.colorScheme.error
+                                status.fcmConnected == true -> MiuixTheme.colorScheme.primary
+                                status.fcmConnected == false -> MiuixTheme.colorScheme.error
+                                status.gmsPresent == true -> MiuixTheme.colorScheme.primary
+                                else -> MiuixTheme.colorScheme.onSurfaceVariantActions
                             },
                         )
                         StatusInfoRow(
@@ -350,6 +355,19 @@ fun HomeScreen(
                                     color = MiuixTheme.colorScheme.onSurfaceVariantActions,
                                 )
                             },
+                        )
+                        BasicComponent(
+                            title = stringResource(R.string.home_reconnect_fcm_title),
+                            summary = stringResource(R.string.home_reconnect_fcm_summary),
+                            startAction = {
+                                LeadingIcon(
+                                    refreshIcon,
+                                    if (!locked) MiuixTheme.colorScheme.onSurface
+                                    else MiuixTheme.colorScheme.disabledOnSurface,
+                                )
+                            },
+                            enabled = !locked,
+                            onClick = controller::reconnectFcmNow,
                         )
                         BasicComponent(
                             title = stringResource(R.string.home_apply_now_title),

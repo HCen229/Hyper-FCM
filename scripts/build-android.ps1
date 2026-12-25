@@ -44,7 +44,7 @@ try {
 }
 
 $Apk = if ($BuildType -eq "release") {
-    Join-Path $Root "app\build\outputs\apk\release\app-release-unsigned.apk"
+    Join-Path $Root "app\build\outputs\apk\release\app-release.apk"
 } else {
     Join-Path $Root "app\build\outputs\apk\debug\app-debug.apk"
 }

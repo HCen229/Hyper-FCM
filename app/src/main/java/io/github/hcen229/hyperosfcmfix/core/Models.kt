@@ -114,6 +114,7 @@ data class BackendStatus(
     @SerialName("next_recovery_ms") val nextRecoveryMs: Long? = null,
     @SerialName("next_enforcement_ms") val nextEnforcementMs: Long? = null,
     @SerialName("gms_present") val gmsPresent: Boolean? = null,
+    @SerialName("fcm_connected") val fcmConnected: Boolean? = null,
     @SerialName("aurogon_effective") val aurogonEffective: Boolean? = null,
     @SerialName("nighttime_present") val nighttimePresent: Boolean? = null,
     @SerialName("notification_delivery") val notificationDelivery: String = "off",

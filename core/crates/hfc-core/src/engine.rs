@@ -141,6 +141,7 @@ struct EngineState {
     next_enforcement_ms: Option<i64>,
     startup_full_pending: bool,
     gms_present: Option<bool>,
+    fcm_connected: Option<bool>,
     aurogon_effective: Option<bool>,
     nighttime_present: Option<bool>,
     last_health: Option<bool>,
@@ -194,6 +195,7 @@ struct OperationOutcome {
     ok: bool,
     report: String,
     gms_present: Option<bool>,
+    fcm_connected: Option<bool>,
     aurogon_effective: Option<bool>,
     nighttime_present: Option<bool>,
 }
@@ -269,6 +271,7 @@ impl Engine {
             last_report: String::new(),
             last_error: None,
             gms_present: None,
+            fcm_connected: None,
             aurogon_effective: None,
             nighttime_present: None,
             last_health: None,
@@ -371,6 +374,7 @@ impl Engine {
             next_recovery_ms: state.next_recovery_ms,
             next_enforcement_ms: state.next_enforcement_ms,
             gms_present: state.gms_present,
+            fcm_connected: state.fcm_connected,
             aurogon_effective: state.aurogon_effective,
             nighttime_present: state.nighttime_present,
             notification_delivery: state.notification_delivery.clone(),
@@ -507,6 +511,31 @@ impl Engine {
         self.status()
     }
 
+    pub fn reconnect_fcm_now(&self) -> Status {
+        let _op = self.op_lock.lock().unwrap();
+        let busy = BusyGuard(&self.busy);
+        self.busy.store(true, Ordering::SeqCst);
+        let mut report = Report::new("Manual FCM reconnect");
+        let sent = self.force_fcm_reconnect("Reconnect", &mut report);
+        let connected = self.probe_fcm_connected();
+        if let Some(is_connected) = connected {
+            report.line(if is_connected {
+                "FCM socket: established"
+            } else {
+                "FCM socket: reconnecting"
+            });
+        }
+        {
+            let mut state = self.state.lock().unwrap();
+            if connected.is_some() {
+                state.fcm_connected = connected;
+            }
+        }
+        drop(busy);
+        self.record_outcome("manual:reconnect", sent && !report.failed, report.finish(), false);
+        self.status()
+    }
+
     pub fn shutdown(&self, cleanup: bool) {
         if cleanup {
             let _op = self.op_lock.lock().unwrap();
@@ -612,6 +641,7 @@ impl Engine {
                 }
             }
             "apply_now" => Response::ok(id, self.apply_now()),
+            "reconnect_fcm" => Response::ok(id, self.reconnect_fcm_now()),
             "list_users" => match self.list_users() {
                 Ok(users) => Response::ok(id, json!({ "users": users })),
                 Err(error) => Response {
@@ -692,6 +722,9 @@ impl Engine {
             };
             if let Some(value) = outcome.gms_present {
                 state.gms_present = Some(value);
+            }
+            if let Some(value) = outcome.fcm_connected {
+                state.fcm_connected = Some(value);
             }
             if let Some(value) = outcome.aurogon_effective {
                 state.aurogon_effective = Some(value);
@@ -817,15 +850,18 @@ impl Engine {
             Some(value) => aurogon_effective = Some(value),
             None => ok = false,
         }
-        if !config.enabled {
+        let fcm_connected = if !config.enabled {
             report.line("Protection disabled; skipping per-app enforcement");
+            self.probe_fcm_connected()
         } else {
             self.apply_app_policies(config, "Run", &mut report);
             self.auto_unstop(config, "Run", &mut report);
             if config.fcm_reconnect_enabled {
-                self.run_reconnect_protection("Run", &mut report);
+                self.run_reconnect_protection("Run", &mut report)
+            } else {
+                self.probe_fcm_connected()
             }
-        }
+        };
         self.log(
             if ok { "I" } else { "E" },
             "Run",
@@ -835,6 +871,7 @@ impl Engine {
             ok: ok && !report.failed,
             report: report.finish(),
             gms_present,
+            fcm_connected,
             aurogon_effective,
             nighttime_present,
         }
@@ -865,10 +902,12 @@ impl Engine {
         } else {
             report.line("FCM reconnect: disabled");
         }
+        let fcm_connected = self.probe_fcm_connected();
         OperationOutcome {
             ok: ok && !report.failed,
             report: report.finish(),
             gms_present,
+            fcm_connected,
             aurogon_effective,
             nighttime_present,
         }
@@ -887,13 +926,16 @@ impl Engine {
             NightOutcome::Done { present } => nighttime_present = present,
             NightOutcome::Failed => ok = false,
         }
-        if config.fcm_reconnect_enabled {
-            self.run_reconnect_protection("Poll", &mut report);
-        }
+        let fcm_connected = if config.fcm_reconnect_enabled {
+            self.run_reconnect_protection("Poll", &mut report)
+        } else {
+            self.probe_fcm_connected()
+        };
         OperationOutcome {
             ok: ok && !report.failed,
             report: report.finish(),
             gms_present,
+            fcm_connected,
             aurogon_effective: None,
             nighttime_present,
         }
@@ -1571,7 +1613,24 @@ impl Engine {
         }
     }
 
-    fn run_reconnect_protection(&self, tag: &str, report: &mut Report) {
+    fn probe_fcm_connected(&self) -> Option<bool> {
+        let previously_cached = *self.cached_gms_uid.lock().unwrap();
+        let gms_uid = match previously_cached {
+            Some(uid) => Some(uid),
+            None => self.refresh_gms_uid(),
+        }?;
+        let files = [
+            self.executor.read_file("/proc/net/tcp"),
+            self.executor.read_file("/proc/net/tcp6"),
+        ];
+        match probe_fcm_socket(gms_uid, &files) {
+            SocketProbeResult::Matched => Some(true),
+            SocketProbeResult::NoMatch => Some(false),
+            SocketProbeResult::Unavailable => None,
+        }
+    }
+
+    fn run_reconnect_protection(&self, tag: &str, report: &mut Report) -> Option<bool> {
         let previously_cached = *self.cached_gms_uid.lock().unwrap();
         let gms_uid = match previously_cached {
             Some(uid) => Some(uid),
@@ -1580,7 +1639,7 @@ impl Engine {
         let Some(gms_uid) = gms_uid else {
             self.log("I", tag, "gms uid unavailable; requesting reconnect");
             self.force_fcm_reconnect(tag, report);
-            return;
+            return None;
         };
         let files = [
             self.executor.read_file("/proc/net/tcp"),
@@ -1589,6 +1648,7 @@ impl Engine {
         match probe_fcm_socket(gms_uid, &files) {
             SocketProbeResult::Matched => {
                 report.line("FCM reconnect: established GCM socket present");
+                Some(true)
             }
             SocketProbeResult::NoMatch => {
                 self.log("I", tag, &format!("socket no match cached gmsUid={gms_uid}"));
@@ -1596,9 +1656,11 @@ impl Engine {
                     let _ = self.refresh_gms_uid();
                 }
                 self.force_fcm_reconnect(tag, report);
+                Some(false)
             }
             SocketProbeResult::Unavailable => {
                 self.force_fcm_reconnect(tag, report);
+                None
             }
         }
     }

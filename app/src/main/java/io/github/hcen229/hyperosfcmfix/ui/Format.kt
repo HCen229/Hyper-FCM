@@ -27,7 +27,8 @@ fun formatDuration(context: Context, seconds: Long): String = when {
 fun formatTrigger(context: Context, trigger: String): String = when (trigger) {
     "" -> context.getString(R.string.state_waiting_first_run)
     "startup", "schedule:startup" -> context.getString(R.string.trigger_startup)
-    "manual", "apply", "apply_now" -> context.getString(R.string.trigger_manual)
+    "manual", "apply", "apply_now", "manual:apply" -> context.getString(R.string.trigger_manual)
+    "manual:reconnect" -> context.getString(R.string.trigger_reconnect)
     "config", "config_change" -> context.getString(R.string.trigger_config)
     "schedule:poll" -> context.getString(R.string.trigger_poll)
     "schedule:recovery" -> context.getString(R.string.trigger_recovery)

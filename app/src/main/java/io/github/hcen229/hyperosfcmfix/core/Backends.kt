@@ -31,6 +31,7 @@ interface PrivilegedBackend {
         apply: Boolean = true,
     ): BackendStatus
     suspend fun applyNow(): BackendStatus
+    suspend fun reconnectFcm(): BackendStatus
     suspend fun listUsers(): List<AndroidUserSelection>
     suspend fun logs(limit: Int = 300): List<LogEntry>
     suspend fun setEventToken(token: String)
@@ -68,6 +69,9 @@ abstract class RpcBackend : PrivilegedBackend {
 
     override suspend fun applyNow(): BackendStatus =
         AppJson.decodeFromJsonElement(BackendStatus.serializer(), request("apply_now", timeoutMs = 180_000))
+
+    override suspend fun reconnectFcm(): BackendStatus =
+        AppJson.decodeFromJsonElement(BackendStatus.serializer(), request("reconnect_fcm", timeoutMs = 30_000))
 
     override suspend fun listUsers(): List<AndroidUserSelection> =
         AppJson.decodeFromJsonElement(

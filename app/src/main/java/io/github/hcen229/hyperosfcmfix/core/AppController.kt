@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
 import java.util.concurrent.atomic.AtomicBoolean
 
 enum class ThemeMode(val storage: String, val label: String) {
@@ -498,6 +499,60 @@ class AppController(private val app: FcmFixApplication) {
         }
     }
 
+    fun reconnectFcmNow() {
+        if (_state.value.busy || _state.value.connecting) return
+        val backend = activeBackend
+        if (backend == null) {
+            snack(str(R.string.msg_backend_not_connected))
+            return
+        }
+        scope.launch {
+            _state.update { it.copy(busy = true) }
+            try {
+                val result = backend.reconnectFcm()
+                _state.update { it.copy(busy = false, status = result) }
+                snack(str(if (result.lastOk == true) R.string.msg_reconnect_fcm_ok else R.string.msg_reconnect_fcm_failed))
+            } catch (failure: BackendFailure) {
+                _state.update { it.copy(busy = false) }
+                snack(failure.message)
+            } catch (error: Exception) {
+                _state.update { it.copy(busy = false) }
+                snack(error.message ?: str(R.string.msg_reconnect_fcm_failed))
+            }
+        }
+    }
+
+    fun setAppsBatchEnabled(packageNames: Collection<String>, enabled: Boolean) {
+        val targets = packageNames.distinct()
+        if (targets.isEmpty()) return
+        val msgRes = if (enabled) R.string.msg_batch_enabled else R.string.msg_batch_disabled
+        mutateConfig(successMessage = str(msgRes, targets.size)) { config ->
+            var next = config
+            targets.forEach { pkg ->
+                val existing = next.apps[pkg]
+                val base = existing ?: AppPolicy.defaultFor(pkg)
+                next = next.withPolicy(base.withAppEnabled(enabled, initializeDefaults = existing == null))
+            }
+            next
+        }
+    }
+
+    fun exportConfigJson(): String? {
+        val config = _state.value.status?.config ?: cachedConfig() ?: return null
+        return ExportJson.encodeToString(GuardConfig.serializer(), config)
+    }
+
+    fun importConfigJson(raw: String) {
+        val parsed = runCatching {
+            AppJson.decodeFromString(GuardConfig.serializer(), raw)
+        }.getOrNull()
+        if (parsed == null || parsed.schemaVersion != 1) {
+            snack(str(R.string.msg_config_import_failed))
+            return
+        }
+        mutateConfig(successMessage = str(R.string.msg_config_imported)) { parsed }
+    }
+
     fun setProtectionEnabled(enabled: Boolean) {
         mutateConfig(
             successMessage = str(if (enabled) R.string.msg_protection_enabled else R.string.msg_protection_disabled),
@@ -773,6 +828,10 @@ class AppController(private val app: FcmFixApplication) {
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_AUTO_EXIT_BG = "auto_exit_bg"
         const val TOGGLE_DEBOUNCE_MS = 350L
+        val ExportJson = Json {
+            prettyPrint = true
+            encodeDefaults = true
+        }
         val CONNECTION_ERROR_CODES = setOf(
             "root_disconnected",
             "root_denied",

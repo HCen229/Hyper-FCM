@@ -95,6 +95,8 @@ fun HfcApp(
     controller: AppController,
     onRequestNotificationPermission: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
+    onExportConfig: () -> Unit,
+    onImportConfig: () -> Unit,
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
     val systemDark = isSystemInDarkTheme()
@@ -169,6 +171,8 @@ fun HfcApp(
             controller = controller,
             snackbarHostState = snackbarHostState,
             onRequestNotificationPermission = onRequestNotificationPermission,
+            onExportConfig = onExportConfig,
+            onImportConfig = onImportConfig,
         )
     }
 }
@@ -179,6 +183,8 @@ private fun HfcContent(
     controller: AppController,
     snackbarHostState: SnackbarHostState,
     onRequestNotificationPermission: () -> Unit,
+    onExportConfig: () -> Unit,
+    onImportConfig: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(TAB_HOME) }
     var showThemePage by rememberSaveable { mutableStateOf(false) }
@@ -270,6 +276,8 @@ private fun HfcContent(
                             pageBackdrop = pageBackdrop,
                             onOpenTheme = onOpenTheme,
                             onRequestNotificationPermission = onRequestNotificationPermission,
+                            onExportConfig = onExportConfig,
+                            onImportConfig = onImportConfig,
                         )
                     }
                 }

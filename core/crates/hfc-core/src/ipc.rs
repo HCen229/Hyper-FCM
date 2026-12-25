@@ -31,6 +31,8 @@ pub struct Status {
     pub next_recovery_ms: Option<i64>,
     pub next_enforcement_ms: Option<i64>,
     pub gms_present: Option<bool>,
+    #[serde(default)]
+    pub fcm_connected: Option<bool>,
     pub aurogon_effective: Option<bool>,
     pub nighttime_present: Option<bool>,
     pub notification_delivery: String,

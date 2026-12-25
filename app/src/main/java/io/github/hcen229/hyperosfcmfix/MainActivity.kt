@@ -37,6 +37,45 @@ class MainActivity : ComponentActivity() {
         if (granted) app().controller.postTestNotification()
     }
 
+    private val exportConfigLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        suppressNextAutoExit = false
+        if (uri == null) return@registerForActivityResult
+        val json = app().controller.exportConfigJson()
+        if (json == null) {
+            app().controller.messages.tryEmit(getString(R.string.msg_config_export_failed))
+            return@registerForActivityResult
+        }
+        val ok = runCatching {
+            contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(json.toByteArray(Charsets.UTF_8))
+                out.flush()
+            } ?: error("null output stream")
+        }.isSuccess
+        app().controller.messages.tryEmit(
+            getString(if (ok) R.string.msg_config_exported else R.string.msg_config_export_failed),
+        )
+    }
+
+    private val importConfigLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        suppressNextAutoExit = false
+        if (uri == null) return@registerForActivityResult
+        val raw = runCatching {
+            contentResolver.openInputStream(uri)?.use { input ->
+                val bytes = input.readNBytes(512 * 1024)
+                bytes.toString(Charsets.UTF_8)
+            }
+        }.getOrNull()
+        if (raw.isNullOrBlank()) {
+            app().controller.messages.tryEmit(getString(R.string.msg_config_import_failed))
+            return@registerForActivityResult
+        }
+        app().controller.importConfigJson(raw)
+    }
+
     private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
         suppressNextAutoExit = false
         app().controller.suppressNextAutoExit = false
@@ -68,6 +107,8 @@ class MainActivity : ComponentActivity() {
                 controller = app().controller,
                 onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded,
                 onOpenNotificationSettings = app().controller::openNotificationSettings,
+                onExportConfig = ::launchExportConfig,
+                onImportConfig = ::launchImportConfig,
             )
         }
     }
@@ -138,6 +179,16 @@ class MainActivity : ComponentActivity() {
                 Process.killProcess(Process.myPid())
             }
         }
+    }
+
+    private fun launchExportConfig() {
+        suppressNextAutoExit = true
+        exportConfigLauncher.launch("hyperfcm-backup.json")
+    }
+
+    private fun launchImportConfig() {
+        suppressNextAutoExit = true
+        importConfigLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
     }
 
     private fun requestNotificationPermissionIfNeeded() {

@@ -211,6 +211,14 @@ fun DiagnosticsScreen(
                         DiagRow(stringResource(R.string.diag_row_uptime), formatDuration(context, status.uptimeSeconds))
                         DiagRow(stringResource(R.string.diag_row_record), "${formatDateTime(context, status.lastRunMs)} · ${formatTrigger(context, status.lastRunTrigger)}")
                         DiagRow(stringResource(R.string.diag_row_gms_aurogon), "${triState(context, status.gmsPresent)} / ${triState(context, status.aurogonEffective)}")
+                        DiagRow(
+                            stringResource(R.string.diag_row_fcm_socket),
+                            when (status.fcmConnected) {
+                                true -> stringResource(R.string.state_fcm_connected)
+                                false -> stringResource(R.string.state_fcm_disconnected)
+                                null -> stringResource(R.string.state_unknown)
+                            },
+                        )
                         DiagRow(stringResource(R.string.diag_row_nighttime), triState(context, status.nighttimePresent))
                         DiagRow(
                             stringResource(R.string.diag_row_next),

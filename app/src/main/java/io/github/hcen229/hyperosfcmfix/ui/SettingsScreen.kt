@@ -67,6 +67,8 @@ fun SettingsScreen(
     pageBackdrop: LayerBackdrop?,
     onOpenTheme: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
+    onExportConfig: () -> Unit,
+    onImportConfig: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -349,6 +351,17 @@ fun SettingsScreen(
                         onCheckedChange = controller::setAutoExitInBackground,
                         title = stringResource(R.string.settings_auto_exit_title),
                         summary = stringResource(R.string.settings_auto_exit_summary),
+                    )
+                    ArrowPreference(
+                        title = stringResource(R.string.settings_export_config_title),
+                        summary = stringResource(R.string.settings_export_config_summary),
+                        onClick = onExportConfig,
+                    )
+                    ArrowPreference(
+                        title = stringResource(R.string.settings_import_config_title),
+                        summary = stringResource(R.string.settings_import_config_summary),
+                        enabled = !locked && state.activeBackend != null,
+                        onClick = onImportConfig,
                     )
                     BasicComponent(
                         title = stringResource(R.string.settings_disable_clean_title),
