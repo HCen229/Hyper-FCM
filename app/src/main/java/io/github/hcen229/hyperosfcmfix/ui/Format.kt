@@ -40,6 +40,7 @@ fun formatNotificationDelivery(context: Context, delivery: String): String = whe
     delivery == "off" -> context.getString(R.string.delivery_off)
     delivery == "ready" -> context.getString(R.string.delivery_ready)
     delivery == "broadcast_sent" -> context.getString(R.string.delivery_sent)
+    delivery == "system_managed" -> context.getString(R.string.delivery_system_managed)
     delivery.startsWith("broadcast_failed") -> context.getString(R.string.delivery_failed)
     else -> delivery
 }

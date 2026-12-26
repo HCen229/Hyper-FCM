@@ -353,52 +353,63 @@ private fun UpdateAvailableBottomSheet(
     ) { sheetPadding ->
         if (release != null) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(top = sheetPadding.calculateTopPadding(), bottom = 28.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Card(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = HfcCardHorizontalPadding),
-                    insideMargin = PaddingValues(16.dp),
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            top = sheetPadding.calculateTopPadding(),
+                            bottom = 4.dp,
+                        ),
                 ) {
-                    val publishedLabel = if (release.publishedAt.isNotBlank()) {
-                        stringResource(R.string.sheet_update_published, release.publishedAt.take(10))
-                    } else {
-                        ""
-                    }
-                    val meta = buildList {
-                        if (release.name.isNotBlank() && release.name != release.tagName) {
-                            add(release.name)
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = HfcCardHorizontalPadding),
+                        insideMargin = PaddingValues(16.dp),
+                    ) {
+                        val publishedLabel = if (release.publishedAt.isNotBlank()) {
+                            stringResource(R.string.sheet_update_published, release.publishedAt.take(10))
+                        } else {
+                            ""
                         }
-                        if (publishedLabel.isNotBlank()) {
-                            add(publishedLabel)
+                        val meta = buildList {
+                            if (release.name.isNotBlank() && release.name != release.tagName) {
+                                add(release.name)
+                            }
+                            if (publishedLabel.isNotBlank()) {
+                                add(publishedLabel)
+                            }
+                        }.joinToString(" · ")
+                        if (meta.isNotBlank()) {
+                            Text(
+                                text = meta,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            Spacer(Modifier.height(10.dp))
                         }
-                    }.joinToString(" · ")
-                    if (meta.isNotBlank()) {
-                        Text(
-                            text = meta,
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                    }
-                    SelectionContainer {
-                        Text(
-                            text = notes,
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceContainer,
-                            lineHeight = 21.sp,
-                        )
+                        SelectionContainer {
+                            Text(
+                                text = notes,
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceContainer,
+                                lineHeight = 21.sp,
+                            )
+                        }
                     }
                 }
-                Spacer(Modifier.height(14.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = HfcCardHorizontalPadding),
+                        .padding(horizontal = HfcCardHorizontalPadding)
+                        .padding(
+                            top = 12.dp,
+                            bottom = sheetPadding.calculateBottomPadding() + 24.dp,
+                        ),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Button(

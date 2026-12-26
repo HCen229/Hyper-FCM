@@ -8,7 +8,7 @@
 > Runs via a native Root daemon by default, with automatic fallback to Shizuku when Root is unavailable.
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL%203.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.1.2-informational)
+![Version](https://img.shields.io/badge/version-0.1.3-informational)
 ![Android](https://img.shields.io/badge/Android-13%2B-green)
 ![ABI](https://img.shields.io/badge/ABI-arm64--v8a-lightgrey)
 
@@ -43,19 +43,15 @@ Hyper-FCM is an independent rewrite based on [dingwen07/hyperos-fcm-fix](https:/
   - Preserves existing `MILLET_NO_RESTRICT_APP` entries and keeps GMS protected.
   - Clears explicit Greezer restrictions on GMS and restores normal allowlisting.
   - Merges Aurogon broadcast rules owned by this app without overwriting cloud or third-party entries.
-  - Optional **FCM reconnect**: monitors GMS sockets on ports `5228–5230` and requests reconnection when disconnected.
+  - Optional **FCM reconnect**: probes live GMS sockets on ports `5228–5230` (displayed on Home & Diagnostics), supports automatic and one-tap manual reconnect, and includes a **Quick Settings tile**.
   - Optional **HyperOS 4 nighttime protection** (experimental, off by default): tracks ownership of `com.miui.game.allowlist` exemptions and only cleans up entries it added.
   - Per-**Android user** policy targeting (e.g., owner and dual-app profiles).
 - **Per-app controls**
-  - Direct toggle switches on the app list for quick enable/disable.
-  - Tap any row to open the detail sheet and configure Aurogon allowlisting, auto-unstop (`FLAG_STOPPED`), Xiaomi autostart AppOps, and AOSP battery optimization (`Unrestricted` / `Optimized` / `Restricted`).
-- **Diagnostics & logs**
-  - Shows backend status, protocol/generation, uptime, GMS/Aurogon state, and the latest execution report.
-  - Runtime logs are collapsed by default and can be expanded or copied with one tap.
-- **Theming & status alerts**
-  - Color mode: System / Light / Dark.
-  - Optional Monet dynamic colors (defaults to standard blue when disabled).
-  - Optional status notifications (off by default) for protection failures, recoveries, or re-authorization prompts.
+  - Direct toggle switches with `FCM Apps` / `All User Apps` filtering and batch `Enable All (FCM)` / `Disable All` actions.
+  - Tap any row to configure Aurogon allowlisting, auto-unstop (`FLAG_STOPPED`), Xiaomi autostart AppOps, AOSP battery optimization (`Unrestricted` / `Optimized` / `Restricted`), or jump straight to System App Info.
+- **Backup, theming & alerts**
+  - JSON configuration export/import via Android SAF with zero extra storage permissions.
+  - System / Light / Dark color modes, Monet dynamic theming, flicker-free in-app EN/ZH language switching, and optional status alerts.
 - **GitHub update check**
   - Configurable channel: Off / Stable / Pre-release via GitHub Releases API without sending device identifiers.
 

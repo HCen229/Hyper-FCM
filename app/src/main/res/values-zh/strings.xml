@@ -57,6 +57,7 @@
     <string name="delivery_off">已关闭</string>
     <string name="delivery_ready">就绪</string>
     <string name="delivery_sent">已投递</string>
+    <string name="delivery_system_managed">系统托管</string>
     <string name="delivery_failed">投递失败</string>
 
     <!-- Backend & Channels -->
@@ -363,5 +364,5 @@
     <string name="fb_conn_error">连接错误：%1$s</string>
 
     <!-- Built-in Changelog -->
-    <string name="changelog_current_notes">v0.1.2 更新内容\n• 完整中英双语支持：新增全界面英文适配，并在「设置 → 外观 → 语言」中提供应用内切换（跟随系统 / 简体中文 / English）。\n• 修复深色模式状态栏显示异常：补齐夜间窗口主题并按应用当前深浅色动态切换状态栏/导航栏图标配色与透明背景，不再出现深色模式下黑色状态栏图标或黑条。\n• 应用开关体验优化：改为乐观更新 + 350ms 防抖合并提交，连续勾选不锁灰，切后台前自动冲刷防丢改动。\n• 更全面的应用扫描：补扫 Firebase Messaging Service 服务，搜索栏下新增「FCM 应用 / 全部用户应用」筛选。\n• 诊断页「最近报告」可折叠：正常时默认折叠，有失败项时自动展开；切入诊断页自动刷新日志。\n• 修复首页状态横幅主题配色，优化 BootReceiver 开机自启等待逻辑（上限 9 秒）。</string>
+    <string name="changelog_current_notes">v0.1.3 更新内容\n• FCM 长连接状态与手动重连：实时检测 GMS 长连接状态（5228–5230 端口），在首页与诊断页显示「已连接 / 未连接」，首页新增「立即重连 FCM」操作。\n• 快捷设置磁贴：新增通知栏快捷磁贴，不启动前台界面即可查看 FCM 状态并一键触发重连。\n• 配置备份与恢复：设置页支持通过系统文件选择器导出与导入 JSON 配置，无需额外存储权限。\n• 应用批量管理与系统入口：应用页新增「全选 FCM / 全部停用」一键操作，单应用面板新增直达系统「应用信息」入口。\n• 固定弹窗底部按钮：更新提示与问题反馈抽屉的底部操作按钮固定在屏幕底部，日志过长时仅内容区滚动。\n• 无感切换语言：修复切换中英文时重建界面导致的屏幕闪黑问题，现支持原地平滑切换。\n• 诊断文案完善：补全诊断页通知通道「系统托管」状态本地化显示。</string>
 </resources>

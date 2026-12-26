@@ -20,11 +20,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -91,15 +94,20 @@ fun SettingsScreen(
         stringResource(R.string.lang_zh),
         stringResource(R.string.lang_en),
     )
+    val configuration = LocalConfiguration.current
     val localeManager = remember(context) { context.getSystemService(LocaleManager::class.java) }
-    val currentLanguageIndex = remember(localeManager?.applicationLocales) {
+    fun readLanguageIndex(): Int {
         val locales = localeManager?.applicationLocales
         val first = if (locales != null && !locales.isEmpty) locales[0] else null
-        when (first?.language) {
+        return when (first?.language) {
             "zh" -> 1
             "en" -> 2
             else -> 0
         }
+    }
+    var currentLanguageIndex by remember { mutableIntStateOf(readLanguageIndex()) }
+    LaunchedEffect(configuration) {
+        currentLanguageIndex = readLanguageIndex()
     }
 
     var showDisableDialog by remember { mutableStateOf(false) }
@@ -325,6 +333,7 @@ fun SettingsScreen(
                         selectedIndex = currentLanguageIndex,
                         backdrop = contentBackdrop,
                         onSelectedIndexChange = { index ->
+                            currentLanguageIndex = index
                             val target = when (index) {
                                 1 -> LocaleList.forLanguageTags("zh-CN")
                                 2 -> LocaleList.forLanguageTags("en")
@@ -509,42 +518,53 @@ fun SettingsScreen(
         insideMargin = DpSize(0.dp, 0.dp),
         title = stringResource(R.string.settings_feedback_title),
     ) { sheetPadding ->
-        val envText = remember(state.activeBackend, state.status, state.connectionError, state.mode, context) {
+        val envText = remember(state.activeBackend, state.status, state.connectionError, state.mode, configuration) {
             FeedbackBuilder.environmentSummary(context, state)
         }
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(top = sheetPadding.calculateTopPadding(), bottom = 28.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Card(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = HfcCardHorizontalPadding),
-                insideMargin = PaddingValues(16.dp),
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        top = sheetPadding.calculateTopPadding(),
+                        bottom = 4.dp,
+                    ),
             ) {
-                Text(
-                    text = stringResource(R.string.sheet_feedback_intro),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                Spacer(Modifier.height(10.dp))
-                SelectionContainer {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = HfcCardHorizontalPadding),
+                    insideMargin = PaddingValues(16.dp),
+                ) {
                     Text(
-                        text = envText,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceContainer,
+                        text = stringResource(R.string.sheet_feedback_intro),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
+                    Spacer(Modifier.height(10.dp))
+                    SelectionContainer {
+                        Text(
+                            text = envText,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceContainer,
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.height(14.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = HfcCardHorizontalPadding),
+                    .padding(horizontal = HfcCardHorizontalPadding)
+                    .padding(
+                        top = 12.dp,
+                        bottom = sheetPadding.calculateBottomPadding() + 24.dp,
+                    ),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Button(
