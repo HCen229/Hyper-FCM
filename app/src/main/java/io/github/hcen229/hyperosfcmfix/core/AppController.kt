@@ -619,6 +619,10 @@ class AppController(private val app: FcmFixApplication) {
         _state.update { it.copy(autoExitInBackground = enabled) }
     }
 
+    fun setAutoProtectNewApps(enabled: Boolean) {
+        mutateConfig { it.copy(autoProtectNewApps = enabled) }
+    }
+
     fun checkForUpdates(silent: Boolean = false) {
         if (_state.value.updateChecking) return
         val channel = _state.value.updateChannel

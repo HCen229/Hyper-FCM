@@ -67,6 +67,35 @@ object AppIconCache {
 }
 
 object InstalledApps {
+    fun isFcmApp(context: Context, packageName: String): Boolean {
+        if (packageName.isBlank() ||
+            packageName == context.packageName ||
+            packageName == "android" ||
+            packageName == "com.google.android.gms"
+        ) {
+            return false
+        }
+        val pm = context.packageManager
+        val info = runCatching { pm.getApplicationInfo(packageName, 0) }.getOrNull() ?: return false
+        val isSystem = info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+        if (isSystem) return false
+        val hasReceiver = pm.queryBroadcastReceivers(
+            Intent("com.google.android.c2dm.intent.RECEIVE").setPackage(packageName),
+            PackageManager.MATCH_ALL,
+        ).isNotEmpty()
+        if (hasReceiver) return true
+        return pm.queryIntentServices(
+            Intent("com.google.firebase.MESSAGING_EVENT").setPackage(packageName),
+            PackageManager.MATCH_ALL,
+        ).isNotEmpty()
+    }
+
+    fun appLabel(context: Context, packageName: String): String = runCatching {
+        val pm = context.packageManager
+        val info = pm.getApplicationInfo(packageName, 0)
+        pm.getApplicationLabel(info).toString()
+    }.getOrDefault(packageName)
+
     suspend fun load(
         context: Context,
         savedPackages: Collection<String>,

@@ -80,6 +80,7 @@ data class GuardConfig(
     ),
     @SerialName("android_users") val androidUsers: List<AndroidUserSelection> = emptyList(),
     @SerialName("notifications_enabled") val notificationsEnabled: Boolean = false,
+    @SerialName("auto_protect_new_apps") val autoProtectNewApps: Boolean = true,
 ) {
     fun policyFor(packageName: String): AppPolicy =
         apps[packageName] ?: AppPolicy.defaultFor(packageName)

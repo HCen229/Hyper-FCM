@@ -356,6 +356,13 @@ fun SettingsScreen(
                         .padding(horizontal = HfcCardHorizontalPadding),
                 ) {
                     SwitchPreference(
+                        checked = config?.autoProtectNewApps != false,
+                        onCheckedChange = controller::setAutoProtectNewApps,
+                        title = stringResource(R.string.settings_auto_protect_title),
+                        summary = stringResource(R.string.settings_auto_protect_summary),
+                        enabled = !locked && config?.enabled == true,
+                    )
+                    SwitchPreference(
                         checked = state.autoExitInBackground,
                         onCheckedChange = controller::setAutoExitInBackground,
                         title = stringResource(R.string.settings_auto_exit_title),

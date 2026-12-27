@@ -8,7 +8,7 @@
 > 优先使用 Root 原生守护进程；无可用 Root 时支持切换到 Shizuku 后端。
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL%203.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.1.3-informational)
+![Version](https://img.shields.io/badge/version-0.1.4-informational)
 ![Android](https://img.shields.io/badge/Android-13%2B-green)
 ![ABI](https://img.shields.io/badge/ABI-arm64--v8a-lightgrey)
 
@@ -45,9 +45,10 @@
   - 可选 **FCM 断线重连**：实时探测 GMS 的 5228–5230 长连接状态并在首页/诊断页展示，断开时自动或一键手动重连，同时提供控制中心**快捷设置磁贴**。
   - 可选 **HyperOS 4 夜间保护**（实验性，默认关闭）：按所有权维护 `com.miui.game.allowlist` 临时豁免，关闭时仅清理本应用添加的条目。
   - 支持按 **Android 用户**（如机主与双开空间）应用自启动、解除停止与电池策略。
-- **逐应用精细控制**
-  - 应用列表外置开关，支持「FCM 应用 / 全部用户应用」筛选与「全选 FCM / 全部停用」批量操作。
-  - 点击应用行打开详情面板，可单独调整：Aurogon 白名单、自动解除停止（`FLAG_STOPPED`）、小米自启动 AppOp、AOSP 电池优化策略（无限制 / 优化 / 受限），并可直达系统应用信息。
+- **逐应用精细控制与自动守护**
+  - 应用列表外置开关，支持「仅看 FCM / 全部应用」筛选，右上角「更多」菜单提供重新扫描与批量开启/关闭保护。
+  - 默认开启「新装应用自动守护」：守护进程自动感知新安装的 FCM 应用并开启保护，开启状态通知时弹出带「撤销」按钮的提醒。
+  - 点击应用行打开详情面板，可单独调整：后台唤醒白名单、自动解除停止、小米自启动、AOSP 电池优化策略（无限制 / 优化 / 受限），并可直达系统应用信息。
 - **配置备份与主题通知**
   - 支持通过 Android 系统文件选择器（SAF）导出/导入 JSON 配置备份，无需额外存储权限。
   - 颜色模式（跟随系统 / 浅色 / 深色）、莫奈取色、应用内中英双语无感切换与可选状态通知。

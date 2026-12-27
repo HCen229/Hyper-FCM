@@ -92,14 +92,14 @@
     <string name="home_section_status">Status</string>
     <string name="home_gms_title">GMS Push Service</string>
     <string name="home_gms_summary">Google Play services persistent connection</string>
-    <string name="home_aurogon_title">Aurogon Rules</string>
-    <string name="home_aurogon_summary">Xiaomi background broadcast exemptions</string>
+    <string name="home_aurogon_title">Wakeup Allowlist</string>
+    <string name="home_aurogon_summary">Allows system background FCM wakeup broadcasts</string>
     <string name="home_last_run_title">Last Run</string>
     <string name="home_last_run_next">%1$s · Next check %2$s</string>
     <string name="home_section_guard">Protection</string>
     <string name="home_guard_title">Background Protection</string>
     <string name="home_guard_summary_on">Keeps GMS and managed apps exempt from background freezing for reliable push delivery</string>
-    <string name="home_guard_summary_off">Paused and cleaned up managed Aurogon rules; turn on to resume</string>
+    <string name="home_guard_summary_off">Paused and cleaned up managed wakeup rules; turn on to resume</string>
     <string name="home_reconnect_title">FCM Auto-Reconnect</string>
     <string name="home_reconnect_summary">Triggers GMS reconnection when polling detects a dropped FCM connection</string>
     <string name="home_nighttime_title">HyperOS 4 Nighttime Protection</string>
@@ -132,6 +132,10 @@
     <string name="state_fcm_connected">Connected</string>
     <string name="state_fcm_disconnected">Disconnected</string>
     <string name="diag_row_fcm_socket">FCM Connection</string>
+    <string name="apps_more_actions">More actions</string>
+    <string name="apps_menu_rescan">Rescan Apps</string>
+    <string name="apps_menu_enable_all_fcm">Enable All FCM Apps</string>
+    <string name="apps_menu_disable_all">Disable All Protection</string>
     <string name="apps_batch_enable_all">Enable All</string>
     <string name="apps_batch_disable_all">Disable All</string>
     <string name="apps_batch_enable_title">Enable All FCM Apps</string>
@@ -167,29 +171,29 @@
     <string name="apps_title">Apps</string>
     <string name="apps_rescan">Rescan</string>
     <string name="apps_search_hint">Search app name or package</string>
-    <string name="apps_filter_fcm">FCM Apps</string>
-    <string name="apps_filter_all">All User Apps</string>
+    <string name="apps_filter_fcm">FCM Only</string>
+    <string name="apps_filter_all">All Apps</string>
     <string name="apps_scanning">Scanning apps…</string>
     <string name="apps_no_data">No app data</string>
     <string name="apps_empty_fcm">No apps with FCM receivers found</string>
     <string name="apps_empty_query">No apps matching “%1$s”</string>
     <string name="apps_select_prompt">Select an app to configure its policies</string>
-    <string name="apps_group_enabled">Enabled (%1$d) · Tap row for details</string>
+    <string name="apps_group_enabled">Enabled (%1$d) · Tap an app for advanced options</string>
     <string name="apps_group_disabled">Disabled (%1$d)</string>
     <string name="apps_group_fcm_only">FCM Apps (%1$d)</string>
     <string name="apps_group_all_only">All Apps (%1$d)</string>
-    <string name="apps_tag_aurogon">Aurogon</string>
+    <string name="apps_tag_aurogon">Wakeup</string>
     <string name="apps_tag_unstop">Unstop</string>
     <string name="apps_tag_autostart">Autostart</string>
     <string name="apps_tag_battery">Battery</string>
     <string name="apps_tag_selected">Selected</string>
-    <string name="apps_detail_enable_hint">Enabling turns on Aurogon allowlist, auto-unstop, and Xiaomi autostart; battery optimization stays unmanaged by default.</string>
+    <string name="apps_detail_enable_hint">Enabling turns on background wakeup allowlist, auto-unstop, and Xiaomi autostart; battery optimization stays unmanaged by default.</string>
     <string name="apps_detail_paused_hint">Background protection is paused. Turn on “Background Protection” on the Home tab first.</string>
     <string name="apps_detail_section_push">Push Protection</string>
-    <string name="apps_detail_aurogon_title">Aurogon Allowlist</string>
-    <string name="apps_detail_aurogon_summary">Exempts app from Xiaomi Aurogon broadcast freezing to prevent missed pushes</string>
+    <string name="apps_detail_aurogon_title">Background Wakeup Allowlist</string>
+    <string name="apps_detail_aurogon_summary">Allows the system to wake this app in the background for incoming pushes</string>
     <string name="apps_detail_unstop_title">Auto-Unstop</string>
-    <string name="apps_detail_unstop_summary">Clears FLAG_STOPPED so force-stopped apps can still be woken by FCM</string>
+    <string name="apps_detail_unstop_summary">Prevents system force-stop from blocking FCM push wakeup</string>
     <string name="apps_detail_autostart_managed_title">Manage Autostart</string>
     <string name="apps_detail_autostart_managed_summary">Manages both Xiaomi autostart AppOps needed for background wake-up</string>
     <string name="apps_detail_autostart_enabled_title">Allow Autostart</string>
@@ -219,7 +223,7 @@
     <string name="diag_row_protocol">Protocol / Gen</string>
     <string name="diag_row_uptime">Uptime</string>
     <string name="diag_row_record">Last Run</string>
-    <string name="diag_row_gms_aurogon">GMS / Aurogon</string>
+    <string name="diag_row_gms_aurogon">GMS / Wakeup Rules</string>
     <string name="diag_row_nighttime">Nighttime Exemption</string>
     <string name="diag_row_next">Next Poll / Recovery</string>
     <string name="diag_row_notify">Notification Delivery</string>
@@ -255,7 +259,7 @@
     <string name="settings_refresh_users">Refresh User List</string>
     <string name="settings_section_notifications">Notifications</string>
     <string name="settings_notify_title">Status Alerts</string>
-    <string name="settings_notify_summary">Alert on protection failures, recovery, or re-authorization</string>
+    <string name="settings_notify_summary">Alert on failures, recovery, re-authorization, or auto-enabled FCM protection</string>
     <string name="settings_test_notify_title">Send Test Notification</string>
     <string name="settings_test_notify_failed">Last delivery failed · Tap to retry</string>
     <string name="settings_system_notify_title">System Notification Settings</string>
@@ -263,10 +267,12 @@
     <string name="settings_theme_title">Theme</string>
     <string name="settings_language_title">Language</string>
     <string name="settings_section_other">Other</string>
+    <string name="settings_auto_protect_title">Auto-Protect New FCM Apps</string>
+    <string name="settings_auto_protect_summary">Automatically enable protection when a new FCM app is installed</string>
     <string name="settings_auto_exit_title">Auto-Exit UI in Background</string>
     <string name="settings_auto_exit_summary">Releases the UI process shortly after leaving the app to free RAM; daemon stays active</string>
     <string name="settings_disable_clean_title">Disable &amp; Clean Policies</string>
-    <string name="settings_disable_clean_summary">Pauses daemon, removes managed Aurogon rules, and resets managed battery policies to “Optimized”</string>
+    <string name="settings_disable_clean_summary">Pauses daemon, removes managed wakeup allowlist rules, and resets managed battery policies to “Optimized”</string>
     <string name="settings_disable_confirm_message">Background protection will pause, managed apps will be removed from protection, and managed battery policies will reset to “Optimized”. Autostart permissions remain unchanged.</string>
     <string name="settings_section_about">About</string>
     <string name="settings_version_title">Version</string>
@@ -296,6 +302,11 @@
     <!-- Notifications & Controller Messages -->
     <string name="notif_channel_name">Protection Alerts</string>
     <string name="notif_channel_desc">Alerts on protection failure, recovery, or re-authorization</string>
+    <string name="notif_auto_channel_name">Auto-Protect Alerts</string>
+    <string name="notif_auto_channel_desc">Notifies when FCM protection is automatically enabled for a newly installed app</string>
+    <string name="notif_auto_protect_title">FCM Protection Enabled</string>
+    <string name="notif_auto_protect_body">Enabled FCM protection for newly installed “%1$s”.</string>
+    <string name="action_undo">Undo</string>
     <string name="notif_default_title">HyperFCM Status</string>
     <string name="notif_default_body">Open HyperFCM to inspect diagnostics.</string>
     <string name="notif_test_title">HyperFCM Test Notification</string>
@@ -364,5 +375,5 @@
     <string name="fb_conn_error">Connection error: %1$s</string>
 
     <!-- Built-in Changelog -->
-    <string name="changelog_current_notes">v0.1.3 Changes\n• Live FCM Connection Status &amp; Manual Reconnect: probes active GMS sockets (ports 5228–5230) to show live Connected / Disconnected status on Home and Diagnostics, plus a one-tap Reconnect FCM Now action.\n• Quick Settings Tile: queries the Root daemon directly without launching the UI, showing live FCM status and triggering a reconnect on tap.\n• Configuration Backup &amp; Restore: export and import protection rules and app policies as JSON via Android SAF (no extra storage permissions).\n• Batch App Actions &amp; App Info Shortcut: added Enable All (FCM) / Disable All controls on Apps and a System App Info entry inside the per-app sheet.\n• Sticky Bottom Sheet Actions: pinned action buttons to the bottom of Update and Feedback sheets so only the scrollable body moves.\n• Flicker-Free Language Switching: handles locale changes in-place without recreating the Activity.\n• Diagnostics Localization: localized the System managed notification delivery status.</string>
+    <string name="changelog_current_notes">v0.1.4 Changes\n• Fixed FCM Connection Status False Negative (#1): added a fallback check against GMS GcmService status when /proc/net/tcp does not expose ports 5228–5230 (e.g. port 443 fallback or transparent/HTTP proxies), preventing false Disconnected status and repeated reconnect loops.\n• Auto-Protect Newly Installed FCM Apps: the background daemon monitors newly installed apps (zero-overhead inotify on Root, poll fallback on Shizuku), automatically enables FCM protection, and sends a notification with an Undo button when Status Alerts are enabled (on by default in Settings → Other).\n• Fixed Daemon Notification Delivery: corrected NotificationReceiver component routing and removed duplicate event-token log noise.\n• Cleaner Apps Screen &amp; Plain-Language Copy: kept only “FCM Only / All Apps” filter chips below search, moved Rescan and batch actions into the top-right liquid-glass More menu, and replaced low-level jargon (Aurogon / FLAG_STOPPED) with clearer user-facing labels.</string>
 </resources>

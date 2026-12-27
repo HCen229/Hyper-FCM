@@ -40,6 +40,7 @@ pub struct Config {
     pub apps: BTreeMap<String, AppPolicy>,
     pub android_users: Vec<AndroidUserSelection>,
     pub notifications_enabled: bool,
+    pub auto_protect_new_apps: bool,
 }
 
 impl Default for Config {
@@ -55,6 +56,7 @@ impl Default for Config {
             apps: default_apps(),
             android_users: Vec::new(),
             notifications_enabled: false,
+            auto_protect_new_apps: true,
         }
     }
 }

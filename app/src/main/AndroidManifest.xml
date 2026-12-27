@@ -76,6 +76,11 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".AutoProtectUndoReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
         <service
             android:name=".HfcTileService"
             android:exported="true"

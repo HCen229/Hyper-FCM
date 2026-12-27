@@ -1,11 +1,12 @@
 use crate::config::Config;
 use crate::domain::{
-    activity_command, append_gms, aurogon_rules_effective, doze_whitelist_command, game_contains_gms,
-    merge_aurogon, package_uid, parse_millet, parse_pm_list_users, policy_commands, probe_fcm_socket,
-    selected_stopped_packages, serialize_millet, settings_command, GameAllowlistProtection,
-    NightIo, NightResult, SocketProbeResult, SystemServiceCommand, AUROGON_SETTING,
-    GAME_ALLOWLIST_SETTING, GCM_RECONNECT_ACTION, GMS_PACKAGE, MILLET_SETTING,
-    MIPUSH_REFRESH_ALLOWLIST_ACTION, RECOVERY_INTERVAL_MINUTES,
+    activity_command, append_gms, aurogon_rules_effective, component_query_matches_package,
+    doze_whitelist_command, game_contains_gms, merge_aurogon, package_uid,
+    parse_gcm_service_connected, parse_millet, parse_package_list, parse_pm_list_users,
+    policy_commands, probe_fcm_socket, selected_stopped_packages, serialize_millet,
+    settings_command, AppPolicy, GameAllowlistProtection, NightIo, NightResult, SocketProbeResult,
+    SystemServiceCommand, AUROGON_SETTING, GAME_ALLOWLIST_SETTING, GCM_RECONNECT_ACTION,
+    GMS_PACKAGE, MILLET_SETTING, MIPUSH_REFRESH_ALLOWLIST_ACTION, RECOVERY_INTERVAL_MINUTES,
 };
 use crate::ipc::{
     ApiError, GetLogsParams, LogEntry, ReplaceConfigParams, Request, Response, SetNotifyTokenParams,
@@ -25,6 +26,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 pub const MANAGER_PACKAGE: &str = "io.github.hcen229.hyperosfcmfix";
 const CONFIG_FILE: &str = "config.json";
 const BACKUP_CONFIG_FILE: &str = "config.json.bak";
+const KNOWN_PACKAGES_FILE: &str = "known_user_packages.txt";
 const MAX_LOG_ENTRIES: usize = 800;
 const MAX_LOG_FILE_BYTES: u64 = 1_048_576;
 const MAX_REPORT_CHARS: usize = 12_000;
@@ -217,9 +219,13 @@ pub struct Engine {
     op_lock: Mutex<()>,
     logs: Mutex<LogStore>,
     cached_gms_uid: Mutex<Option<i32>>,
+    last_notify_token: Mutex<String>,
+    known_user_packages: Mutex<Option<BTreeSet<String>>>,
+    last_packages_stamp: Mutex<Option<(u64, u64)>>,
     autostart_switch_available: AtomicI8,
     started: Instant,
     scheduler: Mutex<Option<JoinHandle<()>>>,
+    package_watcher: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Engine {
@@ -279,6 +285,8 @@ impl Engine {
             night: GameAllowlistProtection::new(),
         };
         let logs = LogStore::new(&options.state_dir);
+        let initial_notify_token = options.notify_token.clone();
+        let initial_known_packages = load_known_packages(&options.state_dir);
         let engine = Arc::new(Self {
             options,
             executor,
@@ -289,9 +297,13 @@ impl Engine {
             op_lock: Mutex::new(()),
             logs: Mutex::new(logs),
             cached_gms_uid: Mutex::new(None),
+            last_notify_token: Mutex::new(initial_notify_token),
+            known_user_packages: Mutex::new(initial_known_packages),
+            last_packages_stamp: Mutex::new(None),
             autostart_switch_available: AtomicI8::new(-1),
             started: Instant::now(),
             scheduler: Mutex::new(None),
+            package_watcher: Mutex::new(None),
         });
         engine.log(
             "I",
@@ -309,6 +321,16 @@ impl Engine {
             .spawn(move || scheduler_loop(weak))
             .map_err(|error| format!("spawn scheduler: {error}"))?;
         *engine.scheduler.lock().unwrap() = Some(handle);
+        #[cfg(any(target_os = "android", target_os = "linux"))]
+        if engine.options.backend == BackendKind::Root {
+            let weak_watch = Arc::downgrade(&engine);
+            if let Ok(watch_handle) = std::thread::Builder::new()
+                .name("hfc-pkg-watch".to_owned())
+                .spawn(move || package_watcher_loop(weak_watch))
+            {
+                *engine.package_watcher.lock().unwrap() = Some(watch_handle);
+            }
+        }
         Ok(engine)
     }
 
@@ -565,9 +587,19 @@ impl Engine {
     }
 
     pub fn wait_for_scheduler(&self, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        if let Some(watcher) = self.package_watcher.lock().unwrap().take() {
+            while !watcher.is_finished() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            if watcher.is_finished() {
+                let _ = watcher.join();
+            } else {
+                *self.package_watcher.lock().unwrap() = Some(watcher);
+            }
+        }
         let handle = self.scheduler.lock().unwrap().take();
         if let Some(handle) = handle {
-            let deadline = Instant::now() + timeout;
             while !handle.is_finished() && Instant::now() < deadline {
                 std::thread::sleep(Duration::from_millis(10));
             }
@@ -665,7 +697,12 @@ impl Engine {
                     return Response::err(id, "invalid_params", "invalid notification token");
                 }
                 self.executor.set_event_token(&params.token);
-                self.log("I", "Notify", "event token updated");
+                let mut last_token = self.last_notify_token.lock().unwrap();
+                if *last_token != params.token {
+                    *last_token = params.token;
+                    drop(last_token);
+                    self.log("I", "Notify", "event token updated");
+                }
                 Response::ok(id, json!({ "updated": true }))
             }
             "shutdown" => {
@@ -867,6 +904,7 @@ impl Engine {
             "Run",
             &format!("trigger={trigger} completed lines={}", report.lines.len()),
         );
+        self.ensure_known_packages_initialized();
         OperationOutcome {
             ok: ok && !report.failed,
             report: report.finish(),
@@ -931,6 +969,7 @@ impl Engine {
         } else {
             self.probe_fcm_connected()
         };
+        self.check_newly_installed_apps_locked("Poll", false, Some(&mut report));
         OperationOutcome {
             ok: ok && !report.failed,
             report: report.finish(),
@@ -1613,20 +1652,238 @@ impl Engine {
         }
     }
 
+    fn list_third_party_packages(&self) -> Option<BTreeSet<String>> {
+        let result = self.executor.cmd(
+            "package",
+            &[
+                "list".to_owned(),
+                "packages".to_owned(),
+                "-3".to_owned(),
+                "--user".to_owned(),
+                "0".to_owned(),
+            ],
+            10,
+            MAX_PACKAGE_LIST_OUTPUT,
+            false,
+        );
+        if !result.ok() {
+            return None;
+        }
+        Some(parse_package_list(&result.output))
+    }
+
+    fn is_fcm_package(&self, package: &str) -> bool {
+        let receiver = self.executor.cmd(
+            "package",
+            &[
+                "query-receivers".to_owned(),
+                "--components".to_owned(),
+                "--user".to_owned(),
+                "0".to_owned(),
+                "-a".to_owned(),
+                "com.google.android.c2dm.intent.RECEIVE".to_owned(),
+                package.to_owned(),
+            ],
+            10,
+            MAX_COMMAND_OUTPUT,
+            false,
+        );
+        if receiver.ok() && component_query_matches_package(&receiver.output, package) {
+            return true;
+        }
+        let service = self.executor.cmd(
+            "package",
+            &[
+                "query-services".to_owned(),
+                "--components".to_owned(),
+                "--user".to_owned(),
+                "0".to_owned(),
+                "-a".to_owned(),
+                "com.google.firebase.MESSAGING_EVENT".to_owned(),
+                package.to_owned(),
+            ],
+            10,
+            MAX_COMMAND_OUTPUT,
+            false,
+        );
+        service.ok() && component_query_matches_package(&service.output, package)
+    }
+
+    fn ensure_known_packages_initialized(&self) {
+        if self.known_user_packages.lock().unwrap().is_some() {
+            return;
+        }
+        if let Some(current) = self.list_third_party_packages() {
+            let _ = persist_known_packages(&self.options.state_dir, &current);
+            *self.known_user_packages.lock().unwrap() = Some(current);
+            *self.last_packages_stamp.lock().unwrap() = packages_list_stamp();
+        }
+    }
+
+    #[cfg(any(target_os = "android", target_os = "linux"))]
+    fn check_newly_installed_apps_triggered(&self) {
+        let _op = self.op_lock.lock().unwrap();
+        if self.stop.load(Ordering::SeqCst) {
+            return;
+        }
+        let mut report = Report::new("Auto-protect check");
+        self.check_newly_installed_apps_locked("AutoProtect", true, Some(&mut report));
+    }
+
+    fn check_newly_installed_apps_locked(
+        &self,
+        tag: &str,
+        force_scan: bool,
+        mut report: Option<&mut Report>,
+    ) {
+        if !force_scan {
+            if let Some(stamp) = packages_list_stamp() {
+                let mut last = self.last_packages_stamp.lock().unwrap();
+                if *last == Some(stamp) && self.known_user_packages.lock().unwrap().is_some() {
+                    return;
+                }
+                *last = Some(stamp);
+            }
+        } else if let Some(stamp) = packages_list_stamp() {
+            *self.last_packages_stamp.lock().unwrap() = Some(stamp);
+        }
+
+        let Some(current) = self.list_third_party_packages() else {
+            return;
+        };
+        let previous = {
+            let mut guard = self.known_user_packages.lock().unwrap();
+            let prev = guard.clone();
+            *guard = Some(current.clone());
+            prev
+        };
+        let _ = persist_known_packages(&self.options.state_dir, &current);
+
+        let Some(previous) = previous else {
+            return;
+        };
+        let added: Vec<String> = current
+            .difference(&previous)
+            .filter(|pkg| {
+                let s = pkg.as_str();
+                s != MANAGER_PACKAGE && s != self.options.package_name && s != GMS_PACKAGE
+            })
+            .cloned()
+            .collect();
+        if added.is_empty() {
+            return;
+        }
+
+        let (enabled, auto_protect) = {
+            let state = self.state.lock().unwrap();
+            (state.config.enabled, state.config.auto_protect_new_apps)
+        };
+        if !enabled || !auto_protect {
+            return;
+        }
+
+        let mut newly_protected: Vec<String> = Vec::new();
+        for pkg in added {
+            let already_enabled = {
+                let state = self.state.lock().unwrap();
+                state
+                    .config
+                    .apps
+                    .get(&pkg)
+                    .map(|p| p.app_enabled)
+                    .unwrap_or(false)
+            };
+            if already_enabled {
+                continue;
+            }
+            if !self.is_fcm_package(&pkg) {
+                continue;
+            }
+            newly_protected.push(pkg);
+        }
+        if newly_protected.is_empty() {
+            return;
+        }
+
+        let (updated_config, notifications_enabled) = {
+            let mut state = self.state.lock().unwrap();
+            for pkg in &newly_protected {
+                let policy = state
+                    .config
+                    .apps
+                    .get(pkg)
+                    .cloned()
+                    .unwrap_or_else(|| AppPolicy::for_package(pkg))
+                    .with_app_enabled(true, true);
+                state.config.apps.insert(pkg.clone(), policy);
+            }
+            state.generation = state.generation.saturating_add(1);
+            let _ = self.persist_locked(&state);
+            (state.config.clone(), state.config.notifications_enabled)
+        };
+
+        let mut local_report = Report::new("Auto-protect new FCM apps");
+        let _ = self.ensure_aurogon(&updated_config, &mut local_report);
+        self.apply_app_policies(&updated_config, tag, &mut local_report);
+        self.auto_unstop(&updated_config, tag, &mut local_report);
+
+        for pkg in &newly_protected {
+            self.log("I", "AutoProtect", &format!("enabled newly installed FCM app: {pkg}"));
+            if let Some(ref mut r) = report {
+                r.line(format!("Auto-protect: enabled {pkg}"));
+            }
+            if notifications_enabled {
+                match self.executor.send_event("auto_protect", pkg, "") {
+                    Ok(()) => {
+                        self.log("I", "Notify", &format!("queued auto_protect notification for {pkg}"));
+                    }
+                    Err(error) => {
+                        self.log("W", "Notify", &format!("auto_protect notify failed for {pkg}: {error}"));
+                    }
+                }
+            }
+        }
+    }
+
+    fn probe_gcm_service_connected(&self) -> Option<bool> {
+        let result = self.executor.dump(
+            "activity",
+            &[
+                "service".to_owned(),
+                "com.google.android.gms/.gcm.GcmService".to_owned(),
+            ],
+            5,
+            24_576,
+        );
+        if !result.ok() {
+            return None;
+        }
+        parse_gcm_service_connected(&result.output)
+    }
+
     fn probe_fcm_connected(&self) -> Option<bool> {
         let previously_cached = *self.cached_gms_uid.lock().unwrap();
         let gms_uid = match previously_cached {
             Some(uid) => Some(uid),
             None => self.refresh_gms_uid(),
-        }?;
-        let files = [
-            self.executor.read_file("/proc/net/tcp"),
-            self.executor.read_file("/proc/net/tcp6"),
-        ];
-        match probe_fcm_socket(gms_uid, &files) {
-            SocketProbeResult::Matched => Some(true),
-            SocketProbeResult::NoMatch => Some(false),
-            SocketProbeResult::Unavailable => None,
+        };
+        let socket_result = gms_uid.map(|uid| {
+            let files = [
+                self.executor.read_file("/proc/net/tcp"),
+                self.executor.read_file("/proc/net/tcp6"),
+            ];
+            probe_fcm_socket(uid, &files)
+        });
+        if socket_result == Some(SocketProbeResult::Matched) {
+            return Some(true);
+        }
+        if let Some(connected) = self.probe_gcm_service_connected() {
+            return Some(connected);
+        }
+        match socket_result {
+            Some(SocketProbeResult::Matched) => Some(true),
+            Some(SocketProbeResult::NoMatch) => Some(false),
+            Some(SocketProbeResult::Unavailable) | None => None,
         }
     }
 
@@ -1636,32 +1893,56 @@ impl Engine {
             Some(uid) => Some(uid),
             None => self.refresh_gms_uid(),
         };
-        let Some(gms_uid) = gms_uid else {
+        if let Some(uid) = gms_uid {
+            let files = [
+                self.executor.read_file("/proc/net/tcp"),
+                self.executor.read_file("/proc/net/tcp6"),
+            ];
+            let socket_result = probe_fcm_socket(uid, &files);
+            if socket_result == SocketProbeResult::Matched {
+                report.line("FCM reconnect: established GCM socket present");
+                return Some(true);
+            }
+            if let Some(connected) = self.probe_gcm_service_connected() {
+                if connected {
+                    report.line("FCM reconnect: GcmService reports connected");
+                    return Some(true);
+                }
+                self.log("I", tag, "GcmService reports disconnected; requesting reconnect");
+                self.force_fcm_reconnect(tag, report);
+                return Some(false);
+            }
+            match socket_result {
+                SocketProbeResult::Matched => {
+                    report.line("FCM reconnect: established GCM socket present");
+                    Some(true)
+                }
+                SocketProbeResult::NoMatch => {
+                    self.log("I", tag, &format!("socket no match cached gmsUid={uid}"));
+                    if previously_cached.is_some() {
+                        let _ = self.refresh_gms_uid();
+                    }
+                    self.force_fcm_reconnect(tag, report);
+                    Some(false)
+                }
+                SocketProbeResult::Unavailable => {
+                    self.force_fcm_reconnect(tag, report);
+                    None
+                }
+            }
+        } else {
+            if let Some(connected) = self.probe_gcm_service_connected() {
+                if connected {
+                    report.line("FCM reconnect: GcmService reports connected");
+                    return Some(true);
+                }
+                self.log("I", tag, "GcmService reports disconnected; requesting reconnect");
+                self.force_fcm_reconnect(tag, report);
+                return Some(false);
+            }
             self.log("I", tag, "gms uid unavailable; requesting reconnect");
             self.force_fcm_reconnect(tag, report);
-            return None;
-        };
-        let files = [
-            self.executor.read_file("/proc/net/tcp"),
-            self.executor.read_file("/proc/net/tcp6"),
-        ];
-        match probe_fcm_socket(gms_uid, &files) {
-            SocketProbeResult::Matched => {
-                report.line("FCM reconnect: established GCM socket present");
-                Some(true)
-            }
-            SocketProbeResult::NoMatch => {
-                self.log("I", tag, &format!("socket no match cached gmsUid={gms_uid}"));
-                if previously_cached.is_some() {
-                    let _ = self.refresh_gms_uid();
-                }
-                self.force_fcm_reconnect(tag, report);
-                Some(false)
-            }
-            SocketProbeResult::Unavailable => {
-                self.force_fcm_reconnect(tag, report);
-                None
-            }
+            None
         }
     }
 
@@ -2039,6 +2320,126 @@ pub fn persist_config(state_dir: &Path, config: &Config) -> Result<(), String> {
         let _ = dir.sync_all();
     }
     Ok(())
+}
+
+fn load_known_packages(state_dir: &Path) -> Option<BTreeSet<String>> {
+    let path = state_dir.join(KNOWN_PACKAGES_FILE);
+    let raw = fs::read_to_string(path).ok()?;
+    let mut set = BTreeSet::new();
+    for line in raw.lines() {
+        let pkg = line.trim();
+        if !pkg.is_empty() {
+            set.insert(pkg.to_owned());
+        }
+    }
+    Some(set)
+}
+
+fn persist_known_packages(state_dir: &Path, packages: &BTreeSet<String>) -> Result<(), String> {
+    let path = state_dir.join(KNOWN_PACKAGES_FILE);
+    let temp = state_dir.join("known_user_packages.txt.tmp");
+    let mut buf = String::new();
+    for pkg in packages {
+        buf.push_str(pkg);
+        buf.push('\n');
+    }
+    fs::write(&temp, buf.as_bytes()).map_err(|e| e.to_string())?;
+    fs::rename(&temp, &path).map_err(|e| e.to_string())
+}
+
+fn packages_list_stamp() -> Option<(u64, u64)> {
+    let meta = fs::metadata("/data/system/packages.list").ok()?;
+    let secs = meta
+        .modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    Some((secs, meta.len()))
+}
+
+#[cfg(any(target_os = "android", target_os = "linux"))]
+fn package_watcher_loop(weak: Weak<Engine>) {
+    let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
+    if fd < 0 {
+        return;
+    }
+    let Ok(dir) = std::ffi::CString::new("/data/system") else {
+        unsafe { libc::close(fd) };
+        return;
+    };
+    let wd = unsafe {
+        libc::inotify_add_watch(fd, dir.as_ptr(), libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE)
+    };
+    if wd < 0 {
+        unsafe { libc::close(fd) };
+        return;
+    }
+
+    let mut buf = [0u8; 4096];
+    loop {
+        let Some(engine) = weak.upgrade() else {
+            break;
+        };
+        if engine.stop.load(Ordering::SeqCst) {
+            break;
+        }
+        drop(engine);
+
+        let mut pfd = libc::pollfd {
+            fd,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let ready = unsafe { libc::poll(&mut pfd, 1, 1000) };
+        if ready <= 0 {
+            continue;
+        }
+        let mut packages_changed = false;
+        loop {
+            let n = unsafe {
+                libc::read(
+                    fd,
+                    buf.as_mut_ptr() as *mut libc::c_void,
+                    buf.len(),
+                )
+            };
+            if n <= 0 {
+                break;
+            }
+            let total = n as usize;
+            let mut offset = 0usize;
+            let header_size = std::mem::size_of::<libc::inotify_event>();
+            while offset + header_size <= total {
+                let event = unsafe {
+                    std::ptr::read_unaligned(buf.as_ptr().add(offset) as *const libc::inotify_event)
+                };
+                let name_len = event.len as usize;
+                let name_start = offset + header_size;
+                let name_end = (name_start + name_len).min(total);
+                if name_len > 0 && name_start < name_end {
+                    let slice = &buf[name_start..name_end];
+                    let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
+                    if &slice[..end] == b"packages.list" {
+                        packages_changed = true;
+                    }
+                }
+                offset = name_start + name_len;
+            }
+        }
+        if packages_changed {
+            std::thread::sleep(Duration::from_millis(500));
+            if let Some(engine) = weak.upgrade() {
+                if !engine.stop.load(Ordering::SeqCst) {
+                    engine.check_newly_installed_apps_triggered();
+                }
+            }
+        }
+    }
+
+    unsafe {
+        libc::close(fd);
+    }
 }
 
 fn truncate_chars(value: &str, max: usize) -> String {

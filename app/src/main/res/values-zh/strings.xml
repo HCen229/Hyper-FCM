@@ -92,14 +92,14 @@
     <string name="home_section_status">运行状态</string>
     <string name="home_gms_title">GMS 推送服务</string>
     <string name="home_gms_summary">Google Play 服务长连接维护</string>
-    <string name="home_aurogon_title">Aurogon 规则</string>
-    <string name="home_aurogon_summary">小米后台广播豁免规则</string>
+    <string name="home_aurogon_title">后台唤醒白名单</string>
+    <string name="home_aurogon_summary">允许系统在后台转发 FCM 唤醒广播</string>
     <string name="home_last_run_title">上次执行</string>
     <string name="home_last_run_next">%1$s · 下次检查 %2$s</string>
     <string name="home_section_guard">守护选项</string>
     <string name="home_guard_title">后台守护</string>
     <string name="home_guard_summary_on">持续维护 GMS 与受管应用的推送唤醒规则，防止后台被冻结导致收不到消息</string>
-    <string name="home_guard_summary_off">已暂停并清理本应用接管的 Aurogon 规则；打开后恢复保护</string>
+    <string name="home_guard_summary_off">已暂停并清除本应用写入的后台唤醒白名单；打开后恢复保护</string>
     <string name="home_reconnect_title">FCM 断线重连</string>
     <string name="home_reconnect_summary">轮询检测到 Google Play 服务断开 FCM 长连接时，自动触发重新连接</string>
     <string name="home_nighttime_title">HyperOS 4 夜间保护</string>
@@ -132,8 +132,12 @@
     <string name="state_fcm_connected">已连接</string>
     <string name="state_fcm_disconnected">未连接</string>
     <string name="diag_row_fcm_socket">FCM 长连接</string>
-    <string name="apps_batch_enable_all">全选 FCM</string>
-    <string name="apps_batch_disable_all">全部停用</string>
+    <string name="apps_more_actions">更多操作</string>
+    <string name="apps_menu_rescan">重新扫描应用</string>
+    <string name="apps_menu_enable_all_fcm">开启全部 FCM 保护</string>
+    <string name="apps_menu_disable_all">关闭全部应用保护</string>
+    <string name="apps_batch_enable_all">全部开启</string>
+    <string name="apps_batch_disable_all">全部关闭</string>
     <string name="apps_batch_enable_title">启用全部 FCM 应用</string>
     <string name="apps_batch_enable_message">将为其余 %1$d 个 FCM 应用按默认规则开启推送保护，是否继续？</string>
     <string name="apps_batch_disable_title">停用全部已保护应用</string>
@@ -167,29 +171,29 @@
     <string name="apps_title">应用</string>
     <string name="apps_rescan">重新扫描</string>
     <string name="apps_search_hint">搜索应用名或包名</string>
-    <string name="apps_filter_fcm">FCM 应用</string>
-    <string name="apps_filter_all">全部用户应用</string>
+    <string name="apps_filter_fcm">仅看 FCM</string>
+    <string name="apps_filter_all">全部应用</string>
     <string name="apps_scanning">正在扫描应用…</string>
     <string name="apps_no_data">暂无应用数据</string>
     <string name="apps_empty_fcm">未发现包含 FCM 接收器的应用</string>
     <string name="apps_empty_query">未找到匹配“%1$s”的应用</string>
     <string name="apps_select_prompt">选择应用以配置策略</string>
-    <string name="apps_group_enabled">已启用（%1$d）· 点击行可调整细项</string>
+    <string name="apps_group_enabled">已启用（%1$d）· 点击应用可自定义高级选项</string>
     <string name="apps_group_disabled">未启用（%1$d）</string>
     <string name="apps_group_fcm_only">FCM 应用（%1$d）</string>
     <string name="apps_group_all_only">全部应用（%1$d）</string>
-    <string name="apps_tag_aurogon">Aurogon</string>
+    <string name="apps_tag_aurogon">唤醒</string>
     <string name="apps_tag_unstop">解停</string>
     <string name="apps_tag_autostart">自启动</string>
     <string name="apps_tag_battery">电池</string>
     <string name="apps_tag_selected">当前</string>
-    <string name="apps_detail_enable_hint">启用后将自动开启 Aurogon 白名单、自动解除停止与小米自启动管理；电池优化保持默认不接管。</string>
+    <string name="apps_detail_enable_hint">启用后将自动开启后台唤醒白名单、自动解除停止与小米自启动管理；电池优化保持默认不接管。</string>
     <string name="apps_detail_paused_hint">后台守护已暂停，请先在首页开启“后台守护”。</string>
     <string name="apps_detail_section_push">推送保护</string>
-    <string name="apps_detail_aurogon_title">Aurogon 白名单</string>
-    <string name="apps_detail_aurogon_summary">将应用加入小米 Aurogon 广播豁免规则，防止后台被冻结后漏收推送</string>
+    <string name="apps_detail_aurogon_title">后台唤醒白名单</string>
+    <string name="apps_detail_aurogon_summary">允许系统在后台唤醒此应用以接收推送消息</string>
     <string name="apps_detail_unstop_title">自动解除停止</string>
-    <string name="apps_detail_unstop_summary">清除应用的 FLAG_STOPPED 标记，避免强行停止后无法被 FCM 唤醒</string>
+    <string name="apps_detail_unstop_summary">防止被系统彻底停止后无法被 FCM 唤醒</string>
     <string name="apps_detail_autostart_managed_title">管理自启动</string>
     <string name="apps_detail_autostart_managed_summary">接管该应用的两个小米自启动权限（AppOp），用于后台拉起进程</string>
     <string name="apps_detail_autostart_enabled_title">允许自启动</string>
@@ -219,7 +223,7 @@
     <string name="diag_row_protocol">协议 / 代次</string>
     <string name="diag_row_uptime">运行时长</string>
     <string name="diag_row_record">执行记录</string>
-    <string name="diag_row_gms_aurogon">GMS / Aurogon</string>
+    <string name="diag_row_gms_aurogon">GMS / 唤醒白名单</string>
     <string name="diag_row_nighttime">夜间豁免</string>
     <string name="diag_row_next">下次轮询 / 恢复</string>
     <string name="diag_row_notify">通知通道</string>
@@ -255,7 +259,7 @@
     <string name="settings_refresh_users">刷新用户列表</string>
     <string name="settings_section_notifications">通知</string>
     <string name="settings_notify_title">状态通知</string>
-    <string name="settings_notify_summary">保护失败、恢复或需重新授权时提醒</string>
+    <string name="settings_notify_summary">保护失败、恢复、需重新授权或自动启用 FCM 守护时提醒</string>
     <string name="settings_test_notify_title">发送测试通知</string>
     <string name="settings_test_notify_failed">上次发送失败，点击重试</string>
     <string name="settings_system_notify_title">系统通知设置</string>
@@ -263,10 +267,12 @@
     <string name="settings_theme_title">主题</string>
     <string name="settings_language_title">语言</string>
     <string name="settings_section_other">其他</string>
+    <string name="settings_auto_protect_title">新装应用自动守护</string>
+    <string name="settings_auto_protect_summary">安装支持 FCM 的新应用时自动开启保护并通知提醒</string>
     <string name="settings_auto_exit_title">退后台自动释放进程</string>
     <string name="settings_auto_exit_summary">切到后台时自动结束前端进程以清空内存，不影响后台守护</string>
     <string name="settings_disable_clean_title">停用并清理策略</string>
-    <string name="settings_disable_clean_summary">暂停守护，移除受管 Aurogon 规则，并将托管电池策略恢复为“优化”</string>
+    <string name="settings_disable_clean_summary">暂停守护，清除本应用写入的后台唤醒白名单，并将托管电池策略恢复为“优化”</string>
     <string name="settings_disable_confirm_message">后台守护将暂停，受管应用将从保护集合中移除，电池策略恢复为“优化”。自启动状态保持不变。</string>
     <string name="settings_section_about">关于</string>
     <string name="settings_version_title">版本</string>
@@ -296,6 +302,11 @@
     <!-- Notifications & Controller Messages -->
     <string name="notif_channel_name">保护状态提醒</string>
     <string name="notif_channel_desc">后台保护失败、恢复或需要重新授权时提醒</string>
+    <string name="notif_auto_channel_name">自动守护提醒</string>
+    <string name="notif_auto_channel_desc">新安装的 FCM 应用自动启用保护时弹出提醒</string>
+    <string name="notif_auto_protect_title">已自动启用 FCM 守护</string>
+    <string name="notif_auto_protect_body">「%1$s」已自动启用 FCM 守护</string>
+    <string name="action_undo">撤销</string>
     <string name="notif_default_title">HyperFCM 状态</string>
     <string name="notif_default_body">请打开应用查看诊断信息。</string>
     <string name="notif_test_title">HyperFCM 测试通知</string>
@@ -364,5 +375,5 @@
     <string name="fb_conn_error">连接错误：%1$s</string>
 
     <!-- Built-in Changelog -->
-    <string name="changelog_current_notes">v0.1.3 更新内容\n• FCM 长连接状态与手动重连：实时检测 GMS 长连接状态（5228–5230 端口），在首页与诊断页显示「已连接 / 未连接」，首页新增「立即重连 FCM」操作。\n• 快捷设置磁贴：新增通知栏快捷磁贴，不启动前台界面即可查看 FCM 状态并一键触发重连。\n• 配置备份与恢复：设置页支持通过系统文件选择器导出与导入 JSON 配置，无需额外存储权限。\n• 应用批量管理与系统入口：应用页新增「全选 FCM / 全部停用」一键操作，单应用面板新增直达系统「应用信息」入口。\n• 固定弹窗底部按钮：更新提示与问题反馈抽屉的底部操作按钮固定在屏幕底部，日志过长时仅内容区滚动。\n• 无感切换语言：修复切换中英文时重建界面导致的屏幕闪黑问题，现支持原地平滑切换。\n• 诊断文案完善：补全诊断页通知通道「系统托管」状态本地化显示。</string>
+    <string name="changelog_current_notes">v0.1.4 更新内容\n• 修复 FCM 长连接状态误报「未连接」（#1）：在 /proc/net/tcp 未匹配到 5228–5230 端口（如回退 443 端口、透明代理 REDIRECT 或 HTTP 代理）时，自动兜底读取 GMS GcmService 权威状态，不再误报未连接或每 30 秒误触发重连。\n• 新增「新装应用自动守护」（默认开启）：由守护进程低开销感知新安装的第三方应用（Root 模式下使用 inotify 即时响应，Shizuku 模式轮询兜底），检测到支持 FCM 后自动开启保护；开启「状态通知」时自动弹出提醒并支持一键撤销。\n• 修复守护进程事件通知投递路径，并消除重复的 event token updated 日志噪音。\n• 应用页交互与全站文案优化：搜索栏下方仅保留「仅看 FCM / 全部应用」两个筛选标签，将重新扫描与批量开启/关闭收进右上角液态玻璃「更多」菜单；将 Aurogon、FLAG_STOPPED 等底层术语替换为更易懂的中文与英文表述。</string>
 </resources>

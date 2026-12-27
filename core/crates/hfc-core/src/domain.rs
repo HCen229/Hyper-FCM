@@ -520,6 +520,53 @@ pub fn probe_fcm_socket(gms_uid: i32, files: &[Result<String, String>]) -> Socke
     }
 }
 
+pub fn parse_gcm_service_connected(output: &str) -> Option<bool> {
+    let mut saw_client_connected_false = false;
+    let mut saw_connected_endpoint = false;
+    let mut saw_not_connected = false;
+    for raw in output.lines() {
+        let line = raw.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(value) = line.strip_prefix("Is client connected:") {
+            match value.trim().to_ascii_lowercase().as_str() {
+                "true" => return Some(true),
+                "false" => saw_client_connected_false = true,
+                _ => {}
+            }
+            continue;
+        }
+        if let Some(value) = line.strip_prefix("connected=") {
+            let val = value.trim();
+            if !val.is_empty()
+                && !val.eq_ignore_ascii_case("null")
+                && !val.eq_ignore_ascii_case("none")
+                && !val.eq_ignore_ascii_case("false")
+            {
+                saw_connected_endpoint = true;
+            }
+            continue;
+        }
+        if line.eq_ignore_ascii_case("not connected")
+            || line.eq_ignore_ascii_case("not connected.")
+            || line.starts_with("Not connected")
+            || line.eq_ignore_ascii_case("disconnected")
+        {
+            saw_not_connected = true;
+        }
+    }
+    if saw_client_connected_false {
+        Some(false)
+    } else if saw_connected_endpoint {
+        Some(true)
+    } else if saw_not_connected {
+        Some(false)
+    } else {
+        None
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Package manager / user output parsing
 // ---------------------------------------------------------------------------
@@ -540,6 +587,26 @@ pub fn package_uid(output: &str, package: &str) -> Option<i32> {
         }
     }
     None
+}
+
+pub fn parse_package_list(output: &str) -> BTreeSet<String> {
+    let mut packages = BTreeSet::new();
+    for raw in output.lines() {
+        let line = raw.trim();
+        let Some(pkg) = line.strip_prefix("package:") else {
+            continue;
+        };
+        let pkg = pkg.split_whitespace().next().unwrap_or("");
+        if valid_package_name(pkg) {
+            packages.insert(pkg.to_owned());
+        }
+    }
+    packages
+}
+
+pub fn component_query_matches_package(output: &str, package: &str) -> bool {
+    let prefix = format!("{package}/");
+    output.lines().any(|raw| raw.trim().starts_with(&prefix))
 }
 
 pub fn selected_stopped_packages(output: &str, selected: &[String]) -> Vec<String> {
@@ -1166,6 +1233,40 @@ mod tests {
     }
 
     #[test]
+    fn gcm_service_dump_parser_handles_connected_and_disconnected_states() {
+        let connected_dump = "\
+SERVICE com.google.android.gms/.gcm.GcmService 7cab88f pid=21261 user=0
+  Client:
+    DeviceID: 12345
+    connected=mtalk.google.com/108.177.98.188,port=443
+    Is client connected: true
+    12-27 19:03:08.179 net=17: Connecting using McsConnection{type=0, isVpnConnected=true}
+";
+        assert_eq!(parse_gcm_service_connected(connected_dump), Some(true));
+
+        let disconnected_with_vpn_history = "\
+SERVICE com.google.android.gms/.gcm.GcmService 7cab88f pid=21261 user=0
+  Client:
+    Not connected
+    Is client connected: false
+    12-27 19:03:08.179 net=17: Connecting using McsConnection{type=0, isVpnConnected=true}
+";
+        assert_eq!(
+            parse_gcm_service_connected(disconnected_with_vpn_history),
+            Some(false)
+        );
+
+        let endpoint_only = "  Client:\n    connected=mtalk.google.com/142.250.0.188,port=443\n";
+        assert_eq!(parse_gcm_service_connected(endpoint_only), Some(true));
+
+        let not_connected_only = "  Client:\n    Not connected.\n";
+        assert_eq!(parse_gcm_service_connected(not_connected_only), Some(false));
+
+        assert_eq!(parse_gcm_service_connected("(nothing)"), None);
+        assert_eq!(parse_gcm_service_connected(""), None);
+    }
+
+    #[test]
     fn package_output_parsers_are_token_exact() {
         let out = "package:com.example.push uid:10123\npackage:com.example.push.other uid:10124\n";
         assert_eq!(package_uid(out, "com.example.push"), Some(10123));
@@ -1181,6 +1282,21 @@ mod tests {
             selected_stopped_packages(stopped, &selected),
             vec!["com.example.a"]
         );
+
+        let third_party = "package:com.google.android.youtube\npackage:org.telegram.messenger\ninvalid line\n";
+        let parsed = parse_package_list(third_party);
+        assert!(parsed.contains("com.google.android.youtube"));
+        assert!(parsed.contains("org.telegram.messenger"));
+        assert_eq!(parsed.len(), 2);
+
+        assert!(component_query_matches_package(
+            "com.google.android.youtube/com.google.firebase.iid.FirebaseInstanceIdReceiver\n",
+            "com.google.android.youtube"
+        ));
+        assert!(!component_query_matches_package(
+            "No receivers found\n",
+            "com.google.android.youtube"
+        ));
     }
 
     #[test]

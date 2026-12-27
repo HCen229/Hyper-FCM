@@ -359,7 +359,7 @@ impl SystemExecutor for AndroidExecutor {
         }
         let action = format!("{}.HFC_EVENT", self.package_name);
         let component = format!(
-            "{pkg}/{pkg}.NotificationReceiver",
+            "{pkg}/{pkg}.core.NotificationReceiver",
             pkg = self.package_name
         );
         let args: Vec<String> = vec![

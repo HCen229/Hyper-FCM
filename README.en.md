@@ -8,7 +8,7 @@
 > Runs via a native Root daemon by default, with automatic fallback to Shizuku when Root is unavailable.
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL%203.0-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.1.3-informational)
+![Version](https://img.shields.io/badge/version-0.1.4-informational)
 ![Android](https://img.shields.io/badge/Android-13%2B-green)
 ![ABI](https://img.shields.io/badge/ABI-arm64--v8a-lightgrey)
 
@@ -46,9 +46,10 @@ Hyper-FCM is an independent rewrite based on [dingwen07/hyperos-fcm-fix](https:/
   - Optional **FCM reconnect**: probes live GMS sockets on ports `5228–5230` (displayed on Home & Diagnostics), supports automatic and one-tap manual reconnect, and includes a **Quick Settings tile**.
   - Optional **HyperOS 4 nighttime protection** (experimental, off by default): tracks ownership of `com.miui.game.allowlist` exemptions and only cleans up entries it added.
   - Per-**Android user** policy targeting (e.g., owner and dual-app profiles).
-- **Per-app controls**
-  - Direct toggle switches with `FCM Apps` / `All User Apps` filtering and batch `Enable All (FCM)` / `Disable All` actions.
-  - Tap any row to configure Aurogon allowlisting, auto-unstop (`FLAG_STOPPED`), Xiaomi autostart AppOps, AOSP battery optimization (`Unrestricted` / `Optimized` / `Restricted`), or jump straight to System App Info.
+- **Per-app controls & auto-protection**
+  - Direct toggle switches with `FCM Only` / `All Apps` filtering, plus Rescan and batch enable/disable actions in the top-right More menu.
+  - **Auto-Protect New FCM Apps** (enabled by default): the daemon detects newly installed FCM apps automatically, enables protection, and posts an alert with an Undo action when Status Alerts are enabled.
+  - Tap any app to configure Background Wakeup Allowlist, Auto-Unstop, Xiaomi autostart, AOSP battery optimization (`Unrestricted` / `Optimized` / `Restricted`), or jump straight to System App Info.
 - **Backup, theming & alerts**
   - JSON configuration export/import via Android SAF with zero extra storage permissions.
   - System / Light / Dark color modes, Monet dynamic theming, flicker-free in-app EN/ZH language switching, and optional status alerts.

@@ -56,6 +56,8 @@ import io.github.hcen229.hyperosfcmfix.core.UiState
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -70,8 +72,11 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -93,8 +98,10 @@ fun AppsScreen(
     var selectedPackage by rememberSaveable { mutableStateOf<String?>(null) }
     var showBatchEnableDialog by remember { mutableStateOf(false) }
     var showBatchDisableDialog by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    val menuAnchor = rememberGlassPopupAnchor()
     val scrollBehavior = MiuixScrollBehavior()
-    val refreshIcon = remember { MiuixIcons.Symbol.Refresh.toImageVector() }
+    val moreIcon = remember { MiuixIcons.Symbol.More.toImageVector() }
     val apps = state.apps
     val config = state.status?.config
 
@@ -133,40 +140,93 @@ fun AppsScreen(
             .map { it.packageName }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MiuixTheme.colorScheme.surface,
-        topBar = {
-            HfcTopAppBar(
-                title = stringResource(R.string.apps_title),
-                scrollBehavior = scrollBehavior,
-                backdrop = contentBackdrop,
-                actions = {
-                    GlassIconButton(onClick = { controller.loadApps(force = true) }) {
-                        Icon(
-                            imageVector = refreshIcon,
-                            contentDescription = stringResource(R.string.apps_rescan),
-                            modifier = Modifier.size(24.dp),
-                            tint = MiuixTheme.colorScheme.onSurface,
-                        )
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val wide = maxWidth >= 760.dp && maxWidth > maxHeight
-            val listPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 8.dp,
-                bottom = innerPadding.calculateBottomPadding() + 96.dp,
-            )
+    val canBatchEnable = disabledFcmPackages.isNotEmpty() && !state.busy && !state.connecting && config?.enabled == true
+    val canBatchDisable = enabledPackages.isNotEmpty() && !state.busy && !state.connecting && config?.enabled == true
 
-            if (wide) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(if (contentBackdrop != null) Modifier.layerBackdrop(contentBackdrop) else Modifier),
-                ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MiuixTheme.colorScheme.surface,
+            topBar = {
+                HfcTopAppBar(
+                    title = stringResource(R.string.apps_title),
+                    scrollBehavior = scrollBehavior,
+                    backdrop = contentBackdrop,
+                    actions = {
+                        GlassIconButton(
+                            onClick = { showMoreMenu = true },
+                            modifier = Modifier.glassPopupAnchor(menuAnchor, cornerRadius = 22.dp),
+                        ) {
+                            Icon(
+                                imageVector = moreIcon,
+                                contentDescription = stringResource(R.string.apps_more_actions),
+                                modifier = Modifier.size(24.dp),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                    },
+                )
+            },
+        ) { innerPadding ->
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val wide = maxWidth >= 760.dp && maxWidth > maxHeight
+                val listPadding = PaddingValues(
+                    top = innerPadding.calculateTopPadding() + 8.dp,
+                    bottom = innerPadding.calculateBottomPadding() + 96.dp,
+                )
+
+                if (wide) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(if (contentBackdrop != null) Modifier.layerBackdrop(contentBackdrop) else Modifier),
+                    ) {
+                        AppListColumn(
+                            state = state,
+                            apps = matching,
+                            config = config,
+                            query = query,
+                            onQueryChange = { query = it },
+                            selectedPackage = selectedPackage,
+                            onSelect = { selectedPackage = it },
+                            onToggle = controller::setAppEnabled,
+                            onShowAllChange = controller::setShowAllApps,
+                            contentPadding = listPadding,
+                            scrollBehavior = scrollBehavior,
+                            modifier = Modifier
+                                .width(360.dp)
+                                .fillMaxHeight(),
+                        )
+                        if (selectedApp != null && config != null) {
+                            AppDetailContent(
+                                app = selectedApp,
+                                policy = config.policyFor(selectedApp.packageName),
+                                state = state,
+                                controller = controller,
+                                dropdownBackdrop = contentBackdrop,
+                                inSheet = false,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(top = innerPadding.calculateTopPadding() + 12.dp, bottom = 104.dp),
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.apps_select_prompt),
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = MiuixTheme.colorScheme.onBackgroundVariant,
+                                )
+                            }
+                        }
+                    }
+                } else {
                     AppListColumn(
                         state = state,
                         apps = matching,
@@ -177,116 +237,107 @@ fun AppsScreen(
                         onSelect = { selectedPackage = it },
                         onToggle = controller::setAppEnabled,
                         onShowAllChange = controller::setShowAllApps,
-                        canBatchEnable = disabledFcmPackages.isNotEmpty() && !state.busy && !state.connecting && config?.enabled == true,
-                        canBatchDisable = enabledPackages.isNotEmpty() && !state.busy && !state.connecting && config?.enabled == true,
-                        onBatchEnable = { showBatchEnableDialog = true },
-                        onBatchDisable = { showBatchDisableDialog = true },
                         contentPadding = listPadding,
                         scrollBehavior = scrollBehavior,
                         modifier = Modifier
-                            .width(360.dp)
-                            .fillMaxHeight(),
+                            .fillMaxSize()
+                            .then(if (contentBackdrop != null) Modifier.layerBackdrop(contentBackdrop) else Modifier),
                     )
+                }
+
+                val showSheet = !wide && selectedApp != null && config != null
+                GlassBottomSheet(
+                    show = showSheet,
+                    onDismissRequest = { selectedPackage = null },
+                    backdrop = pageBackdrop,
+                    progressiveBlur = isRuntimeShaderSupported(),
+                    insideMargin = DpSize(0.dp, 0.dp),
+                    title = selectedApp?.label ?: "",
+                ) { sheetPadding ->
                     if (selectedApp != null && config != null) {
+                        val sheetBackdrop = if (isRuntimeShaderSupported()) rememberLayerBackdrop() else null
                         AppDetailContent(
                             app = selectedApp,
                             policy = config.policyFor(selectedApp.packageName),
                             state = state,
                             controller = controller,
-                            dropdownBackdrop = contentBackdrop,
-                            inSheet = false,
+                            dropdownBackdrop = sheetBackdrop,
+                            inSheet = true,
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
+                                .fillMaxWidth()
+                                .then(if (sheetBackdrop != null) Modifier.layerBackdrop(sheetBackdrop) else Modifier)
                                 .verticalScroll(rememberScrollState())
-                                .padding(top = innerPadding.calculateTopPadding() + 12.dp, bottom = 104.dp),
+                                .padding(top = sheetPadding.calculateTopPadding(), bottom = 28.dp),
                         )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.apps_select_prompt),
-                                style = MiuixTheme.textStyles.body1,
-                                color = MiuixTheme.colorScheme.onBackgroundVariant,
-                            )
-                        }
                     }
                 }
-            } else {
-                AppListColumn(
-                    state = state,
-                    apps = matching,
-                    config = config,
-                    query = query,
-                    onQueryChange = { query = it },
-                    selectedPackage = selectedPackage,
-                    onSelect = { selectedPackage = it },
-                    onToggle = controller::setAppEnabled,
-                    onShowAllChange = controller::setShowAllApps,
-                    canBatchEnable = disabledFcmPackages.isNotEmpty() && !state.busy && !state.connecting && config?.enabled == true,
-                    canBatchDisable = enabledPackages.isNotEmpty() && !state.busy && !state.connecting && config?.enabled == true,
-                    onBatchEnable = { showBatchEnableDialog = true },
-                    onBatchDisable = { showBatchDisableDialog = true },
-                    contentPadding = listPadding,
-                    scrollBehavior = scrollBehavior,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(if (contentBackdrop != null) Modifier.layerBackdrop(contentBackdrop) else Modifier),
+
+                HfcConfirmDialog(
+                    show = showBatchEnableDialog,
+                    title = stringResource(R.string.apps_batch_enable_title),
+                    message = stringResource(R.string.apps_batch_enable_message, disabledFcmPackages.size),
+                    confirmLabel = stringResource(R.string.apps_batch_enable_all),
+                    backdrop = pageBackdrop,
+                    onDismiss = { showBatchEnableDialog = false },
+                    onConfirm = { controller.setAppsBatchEnabled(disabledFcmPackages, true) },
+                )
+
+                HfcConfirmDialog(
+                    show = showBatchDisableDialog,
+                    title = stringResource(R.string.apps_batch_disable_title),
+                    message = stringResource(R.string.apps_batch_disable_message, enabledPackages.size),
+                    confirmLabel = stringResource(R.string.apps_batch_disable_all),
+                    destructive = true,
+                    backdrop = pageBackdrop,
+                    onDismiss = { showBatchDisableDialog = false },
+                    onConfirm = { controller.setAppsBatchEnabled(enabledPackages, false) },
                 )
             }
-
-            val showSheet = !wide && selectedApp != null && config != null
-            GlassBottomSheet(
-                show = showSheet,
-                onDismissRequest = { selectedPackage = null },
-                backdrop = pageBackdrop,
-                progressiveBlur = isRuntimeShaderSupported(),
-                insideMargin = DpSize(0.dp, 0.dp),
-                title = selectedApp?.label ?: "",
-            ) { sheetPadding ->
-                if (selectedApp != null && config != null) {
-                    val sheetBackdrop = if (isRuntimeShaderSupported()) rememberLayerBackdrop() else null
-                    AppDetailContent(
-                        app = selectedApp,
-                        policy = config.policyFor(selectedApp.packageName),
-                        state = state,
-                        controller = controller,
-                        dropdownBackdrop = sheetBackdrop,
-                        inSheet = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(if (sheetBackdrop != null) Modifier.layerBackdrop(sheetBackdrop) else Modifier)
-                            .verticalScroll(rememberScrollState())
-                            .padding(top = sheetPadding.calculateTopPadding(), bottom = 28.dp),
-                    )
-                }
-            }
-
-            HfcConfirmDialog(
-                show = showBatchEnableDialog,
-                title = stringResource(R.string.apps_batch_enable_title),
-                message = stringResource(R.string.apps_batch_enable_message, disabledFcmPackages.size),
-                confirmLabel = stringResource(R.string.apps_batch_enable_all),
-                backdrop = pageBackdrop,
-                onDismiss = { showBatchEnableDialog = false },
-                onConfirm = { controller.setAppsBatchEnabled(disabledFcmPackages, true) },
-            )
-
-            HfcConfirmDialog(
-                show = showBatchDisableDialog,
-                title = stringResource(R.string.apps_batch_disable_title),
-                message = stringResource(R.string.apps_batch_disable_message, enabledPackages.size),
-                confirmLabel = stringResource(R.string.apps_batch_disable_all),
-                destructive = true,
-                backdrop = pageBackdrop,
-                onDismiss = { showBatchDisableDialog = false },
-                onConfirm = { controller.setAppsBatchEnabled(enabledPackages, false) },
-            )
         }
+
+        GlassIconDropdownMenu(
+            show = showMoreMenu,
+            onDismissRequest = { showMoreMenu = false },
+            anchor = menuAnchor,
+            anchorContent = {
+                Icon(
+                    imageVector = moreIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp),
+                    tint = MiuixTheme.colorScheme.onSurface,
+                )
+            },
+            entries = listOf(
+                DropdownEntry(
+                    items = listOf(
+                        DropdownItem(
+                            text = stringResource(R.string.apps_menu_rescan),
+                            onClick = {
+                                showMoreMenu = false
+                                controller.loadApps(force = true)
+                            },
+                        ),
+                        DropdownItem(
+                            text = stringResource(R.string.apps_menu_enable_all_fcm),
+                            enabled = canBatchEnable,
+                            onClick = {
+                                showMoreMenu = false
+                                showBatchEnableDialog = true
+                            },
+                        ),
+                        DropdownItem(
+                            text = stringResource(R.string.apps_menu_disable_all),
+                            enabled = canBatchDisable,
+                            onClick = {
+                                showMoreMenu = false
+                                showBatchDisableDialog = true
+                            },
+                        ),
+                    ),
+                ),
+            ),
+            backdrop = contentBackdrop,
+        )
     }
 }
 
@@ -301,10 +352,6 @@ private fun AppListColumn(
     onSelect: (String) -> Unit,
     onToggle: (String, Boolean) -> Unit,
     onShowAllChange: (Boolean) -> Unit,
-    canBatchEnable: Boolean,
-    canBatchDisable: Boolean,
-    onBatchEnable: () -> Unit,
-    onBatchDisable: () -> Unit,
     contentPadding: PaddingValues,
     scrollBehavior: top.yukonga.miuix.kmp.basic.ScrollBehavior,
     modifier: Modifier = Modifier,
@@ -353,20 +400,6 @@ private fun AppListColumn(
                     selected = state.showAllApps,
                     onClick = { onShowAllChange(true) },
                 )
-                if (canBatchEnable) {
-                    FilterChip(
-                        label = stringResource(R.string.apps_batch_enable_all),
-                        selected = false,
-                        onClick = onBatchEnable,
-                    )
-                }
-                if (canBatchDisable) {
-                    FilterChip(
-                        label = stringResource(R.string.apps_batch_disable_all),
-                        selected = false,
-                        onClick = onBatchDisable,
-                    )
-                }
             }
         }
 
