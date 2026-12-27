@@ -75,6 +75,7 @@
     <string name="lang_en">English</string>
 
     <!-- Home Screen -->
+    <string name="home_update_banner">Update available (%1$s)</string>
     <string name="home_banner_connecting_title">Connecting to backend</string>
     <string name="home_banner_connecting_sub">Trying native Root daemon first, falling back to Shizuku if unavailable</string>
     <string name="home_banner_connecting_tag">CONNECTING</string>
@@ -278,7 +279,7 @@
     <string name="settings_version_title">Version</string>
     <string name="settings_update_channel_title">Update Channel</string>
     <string name="settings_silent_update_title">Silent Update Check</string>
-    <string name="settings_silent_update_summary">Checks automatically on launch and shows a sheet when a new version is available</string>
+    <string name="settings_silent_update_summary">Check for updates on launch and show a Home banner when available</string>
     <string name="settings_check_update_title">Check for Updates</string>
     <string name="settings_checking_update">Checking for updates…</string>
     <string name="settings_update_channel_off">Update channel is off</string>

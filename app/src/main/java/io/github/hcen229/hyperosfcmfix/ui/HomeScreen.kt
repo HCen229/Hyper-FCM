@@ -1,6 +1,7 @@
 package io.github.hcen229.hyperosfcmfix.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +48,7 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Error1
 import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.Link
@@ -88,6 +90,7 @@ fun HomeScreen(
     val playIcon = remember { MiuixIcons.Symbol.Play.toImageVector() }
     val refreshIcon = remember { MiuixIcons.Symbol.Refresh.toImageVector() }
     val logIcon = remember { MiuixIcons.Symbol.Log1.toImageVector() }
+    val chevronForwardIcon = remember { MiuixIcons.Symbol.ChevronForward.toImageVector() }
     val pollOptions = listOf(
         stringResource(R.string.home_poll_30s),
         stringResource(R.string.home_poll_60s),
@@ -104,6 +107,9 @@ fun HomeScreen(
     val status = state.status
     val config = status?.config
     val locked = state.busy || state.connecting
+    val availableUpdate = state.updateInfo
+        ?.takeIf { it.newer && it.release != null && it.release.tagName != state.ignoredUpdateTag }
+        ?.release
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -127,6 +133,16 @@ fun HomeScreen(
             ),
             overscrollEffect = null,
         ) {
+            if (availableUpdate != null) {
+                item(key = "update_banner") {
+                    UpdateBannerCard(
+                        tagName = availableUpdate.tagName,
+                        chevronIcon = chevronForwardIcon,
+                        onClick = { controller.openUpdateSheet(availableUpdate) },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+            }
             if (state.connecting && status == null) {
                 item(key = "connecting") {
                     StatusBannerCard(
@@ -391,6 +407,54 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun UpdateBannerCard(
+    tagName: String,
+    chevronIcon: ImageVector,
+    onClick: () -> Unit,
+) {
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val bg = if (dark) Color(0xFF173021) else Color(0xFFE3F5E8)
+    val accent = if (dark) Color(0xFF5AD27E) else Color(0xFF2FA85A)
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = HfcCardHorizontalPadding),
+        colors = CardDefaults.defaultColors(
+            color = bg,
+            contentColor = accent,
+        ),
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .background(accent, CircleShape),
+            )
+            Text(
+                text = stringResource(R.string.home_update_banner, tagName),
+                style = MiuixTheme.textStyles.body1,
+                fontWeight = FontWeight.Medium,
+                color = accent,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = chevronIcon,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = accent.copy(alpha = 0.85f),
+            )
         }
     }
 }

@@ -75,6 +75,7 @@
     <string name="lang_en">English</string>
 
     <!-- Home Screen -->
+    <string name="home_update_banner">检测到更新（%1$s）</string>
     <string name="home_banner_connecting_title">正在连接后端</string>
     <string name="home_banner_connecting_sub">优先尝试 Root 原生守护，不可用时自动回退到 Shizuku</string>
     <string name="home_banner_connecting_tag">连接中</string>
@@ -278,7 +279,7 @@
     <string name="settings_version_title">版本</string>
     <string name="settings_update_channel_title">更新通道</string>
     <string name="settings_silent_update_title">静默检查更新</string>
-    <string name="settings_silent_update_summary">启动时自动检查更新，有新版本时弹出提醒</string>
+    <string name="settings_silent_update_summary">启动时自动检查更新，有新版本时在首页提示</string>
     <string name="settings_check_update_title">检查更新</string>
     <string name="settings_checking_update">正在检查更新…</string>
     <string name="settings_update_channel_off">更新通道已关闭</string>

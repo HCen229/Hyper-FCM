@@ -74,6 +74,7 @@ import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.More
@@ -160,7 +161,9 @@ fun AppsScreen(
                             Icon(
                                 imageVector = moreIcon,
                                 contentDescription = stringResource(R.string.apps_more_actions),
-                                modifier = Modifier.size(24.dp),
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .glassPopupAnchorContent(menuAnchor),
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
                         }

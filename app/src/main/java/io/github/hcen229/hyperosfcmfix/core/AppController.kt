@@ -633,9 +633,7 @@ class AppController(private val app: FcmFixApplication) {
         scope.launch {
             _state.update { it.copy(updateChecking = true) }
             val info = UpdateChecker.check(channel, BuildConfig.VERSION_NAME)
-            val shouldPopSheet = info.newer &&
-                info.release != null &&
-                (!silent || info.release.tagName != _state.value.ignoredUpdateTag)
+            val shouldPopSheet = !silent && info.newer && info.release != null
             _state.update {
                 it.copy(
                     updateChecking = false,
