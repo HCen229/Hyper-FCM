@@ -85,7 +85,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val shizukuBinderAlive = Shizuku.OnBinderReceivedListener {
-        app().controller.refreshPlatformPublic()
+        app().controller.onShizukuBinderReceived()
     }
 
     private val shizukuBinderDead = Shizuku.OnBinderDeadListener {
@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
         val shouldExit = !isChangingConfigurations &&
             !suppressNextAutoExit &&
             !app().controller.suppressNextAutoExit &&
-            app().controller.state.value.autoExitInBackground
+            app().controller.shouldAutoExitInBackground()
         if (shouldExit) {
             triggerBackgroundExit()
         }
@@ -174,7 +174,7 @@ class MainActivity : ComponentActivity() {
             if (!isStarted &&
                 startedActivities.get() <= 0 &&
                 !isChangingConfigurations &&
-                app().controller.state.value.autoExitInBackground
+                app().controller.shouldAutoExitInBackground()
             ) {
                 Process.killProcess(Process.myPid())
             }

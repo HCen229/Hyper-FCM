@@ -26,7 +26,7 @@ pub fn valid_package_name(value: &str) -> bool {
 }
 
 pub fn normalize_poll_seconds(seconds: u64) -> u64 {
-    if matches!(seconds, 30 | 60 | 120) {
+    if matches!(seconds, 10 | 15 | 30 | 60 | 120) {
         seconds
     } else {
         DEFAULT_POLL_SECONDS
@@ -1374,6 +1374,8 @@ SERVICE com.google.android.gms/.gcm.GcmService 7cab88f pid=21261 user=0
         assert!(!periodic_enforcement_enabled(0));
         assert_eq!(normalize_interval_minutes(1), 15);
         assert!(periodic_enforcement_enabled(15));
+        assert_eq!(normalize_poll_seconds(10), 10);
+        assert_eq!(normalize_poll_seconds(15), 15);
         assert_eq!(normalize_poll_seconds(45), 30);
         assert_eq!(normalize_poll_seconds(120), 120);
 

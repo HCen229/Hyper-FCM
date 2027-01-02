@@ -110,6 +110,8 @@
     <string name="home_section_schedule">Schedule</string>
     <string name="home_poll_title">Status Poll Interval</string>
     <string name="home_poll_summary">How often to check GMS connectivity (30 s recommended)</string>
+    <string name="home_poll_10s">10 s</string>
+    <string name="home_poll_15s">15 s</string>
     <string name="home_poll_30s">30 s</string>
     <string name="home_poll_60s">60 s</string>
     <string name="home_poll_120s">120 s</string>
@@ -250,6 +252,7 @@
     <string name="settings_root_env_summary">Grant superuser access in KernelSU / Magisk / APatch on first launch</string>
     <string name="settings_shizuku_title">Shizuku</string>
     <string name="settings_shizuku_summary_installed">Rootless fallback · Tap to open Shizuku</string>
+    <string name="settings_shizuku_summary_third_party">Third-party Shizuku detected · Auto-exit paused to keep session alive</string>
     <string name="settings_shizuku_summary_missing">Rootless fallback · Install Shizuku first</string>
     <string name="settings_grant_shizuku">Grant Shizuku Permission</string>
     <string name="settings_section_users">Android Users</string>

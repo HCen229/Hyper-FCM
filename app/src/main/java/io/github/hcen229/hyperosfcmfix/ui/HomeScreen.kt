@@ -66,7 +66,7 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val PollValues = listOf(30L, 60L, 120L)
+private val PollValues = listOf(10L, 15L, 30L, 60L, 120L)
 private val EnforcementValues = listOf(0L, 15L, 30L, 60L, 120L)
 
 private enum class BannerState { Working, Syncing, Paused, Error }
@@ -92,6 +92,8 @@ fun HomeScreen(
     val logIcon = remember { MiuixIcons.Symbol.Log1.toImageVector() }
     val chevronForwardIcon = remember { MiuixIcons.Symbol.ChevronForward.toImageVector() }
     val pollOptions = listOf(
+        stringResource(R.string.home_poll_10s),
+        stringResource(R.string.home_poll_15s),
         stringResource(R.string.home_poll_30s),
         stringResource(R.string.home_poll_60s),
         stringResource(R.string.home_poll_120s),

@@ -124,7 +124,7 @@ fun SettingsScreen(
 
     val shizukuStatusText = stringResource(
         when {
-            !state.shizukuInstalled -> R.string.state_not_installed
+            !state.shizukuInstalled && !state.shizukuRunning -> R.string.state_not_installed
             !state.shizukuRunning -> R.string.state_not_running
             !state.shizukuPermission -> R.string.state_unauthorized
             else -> R.string.state_authorized
@@ -198,7 +198,13 @@ fun SettingsScreen(
                     } else {
                         BasicComponent(
                             title = stringResource(R.string.settings_shizuku_title),
-                            summary = stringResource(R.string.settings_shizuku_summary_missing),
+                            summary = stringResource(
+                                if (state.shizukuRunning) {
+                                    R.string.settings_shizuku_summary_third_party
+                                } else {
+                                    R.string.settings_shizuku_summary_missing
+                                },
+                            ),
                             endActions = {
                                 Text(
                                     text = shizukuStatusText,
@@ -208,7 +214,7 @@ fun SettingsScreen(
                             },
                         )
                     }
-                    if (state.shizukuInstalled && state.shizukuRunning && !state.shizukuPermission) {
+                    if (state.shizukuRunning && !state.shizukuPermission) {
                         BasicComponent(
                             title = stringResource(R.string.settings_grant_shizuku),
                             titleColor = BasicComponentDefaults.titleColor(

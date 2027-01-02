@@ -144,6 +144,31 @@ class AppController(private val app: FcmFixApplication) {
         scope.launch { refreshPlatform() }
     }
 
+    fun onShizukuBinderReceived() {
+        scope.launch {
+            refreshPlatform()
+            val st = _state.value
+            val isThirdPartyShizuku = !st.shizukuInstalled && st.shizukuRunning
+            if (isThirdPartyShizuku &&
+                st.mode != BackendMode.ROOT &&
+                st.shizukuPermission &&
+                !st.connecting &&
+                !st.busy &&
+                (st.activeBackend == null || st.connectionError != null)
+            ) {
+                reconnect()
+            }
+        }
+    }
+
+    fun shouldAutoExitInBackground(): Boolean {
+        val st = _state.value
+        if (!st.autoExitInBackground) return false
+        val usingThirdPartyShizuku = !st.shizukuInstalled &&
+            (st.activeBackend == BackendKind.SHIZUKU || (st.mode == BackendMode.SHIZUKU && st.shizukuRunning))
+        return !usingThirdPartyShizuku
+    }
+
     private fun str(resId: Int, vararg args: Any): String = app.getString(resId, *args)
 
     fun formatUpdateMessage(info: UpdateInfo): String = when (info.status) {
@@ -560,7 +585,7 @@ class AppController(private val app: FcmFixApplication) {
     }
 
     fun setPollInterval(seconds: Long) {
-        mutateConfig { it.copy(pollIntervalSecs = seconds.coerceIn(30, 120)) }
+        mutateConfig { it.copy(pollIntervalSecs = seconds.coerceIn(10, 120)) }
     }
 
     fun setEnforcementInterval(minutes: Long) {

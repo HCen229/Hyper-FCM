@@ -110,6 +110,8 @@
     <string name="home_section_schedule">执行周期</string>
     <string name="home_poll_title">状态轮询间隔</string>
     <string name="home_poll_summary">检查 GMS 连接的频率，推荐 30 秒</string>
+    <string name="home_poll_10s">10 秒</string>
+    <string name="home_poll_15s">15 秒</string>
     <string name="home_poll_30s">30 秒</string>
     <string name="home_poll_60s">60 秒</string>
     <string name="home_poll_120s">120 秒</string>
@@ -250,6 +252,7 @@
     <string name="settings_root_env_summary">首次使用需在 KernelSU / Magisk / APatch 中授予 Root 权限</string>
     <string name="settings_shizuku_title">Shizuku</string>
     <string name="settings_shizuku_summary_installed">免 Root 备用方案，点击打开管理器</string>
+    <string name="settings_shizuku_summary_third_party">检测到第三方 Shizuku，已自动暂停退后台释放以防掉线</string>
     <string name="settings_shizuku_summary_missing">免 Root 运行备用方案，需先安装 Shizuku</string>
     <string name="settings_grant_shizuku">授予 Shizuku 权限</string>
     <string name="settings_section_users">Android 用户</string>
